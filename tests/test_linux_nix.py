@@ -31,6 +31,8 @@ class LinuxNixTests(unittest.TestCase):
         self.daemon_version = self.work / "daemon-version"
         self.system_version.write_text("2.28.5\n")
         self.daemon_version.write_text("2.28.5\n")
+        for unit in ["service", "socket"]:
+            (self.work / f"{unit}-active").write_text("1\n")
         self.events = self.work / "events"
         self.env = {
             **os.environ,
@@ -66,9 +68,45 @@ case "$1" in
             *) exit 98 ;;
         esac ;;
     start)
-        if [ "${MOCK_START_FAIL:-0}" = 1 ]; then exit 23; fi
-        cp "$FIXTURE/system-version" "$FIXTURE/daemon-version" ;;
-    stop|daemon-reload) : ;;
+        # Model the real socket/listener ordering constraint, not a successful
+        # no-op. Require one unit per synchronous invocation.
+        [ "$#" = 2 ] || exit 99
+        case "$2" in
+            nix-daemon.socket)
+                [ "${MOCK_SOCKET_START_FAIL:-0}" = 0 ] || exit 23
+                if [ "$(cat "$FIXTURE/socket-active")" = 0 ] &&
+                   [ "$(cat "$FIXTURE/service-active")" = 1 ]; then
+                    echo 'socket cannot bind while listener is active' >&2
+                    exit 24
+                fi
+                echo 1 > "$FIXTURE/socket-active"
+                if [ "${MOCK_SOCKET_ACTIVATION:-0}" = 1 ]; then
+                    echo 1 > "$FIXTURE/service-active"
+                    cp "$FIXTURE/system-version" "$FIXTURE/daemon-version"
+                fi
+                [ "${MOCK_SOCKET_START_PARTIAL_FAIL:-0}" = 0 ] || exit 23
+                ;;
+            nix-daemon.service)
+                [ "$(cat "$FIXTURE/socket-active")" = 1 ] || exit 25
+                echo 1 > "$FIXTURE/service-active"
+                cp "$FIXTURE/system-version" "$FIXTURE/daemon-version"
+                [ "${MOCK_SERVICE_START_PARTIAL_FAIL:-0}" = 0 ] || exit 23
+                ;;
+            *) exit 98 ;;
+        esac ;;
+    stop)
+        [ "$#" = 2 ] || exit 99
+        case "$2" in
+            nix-daemon.socket) echo 0 > "$FIXTURE/socket-active" ;;
+            nix-daemon.service) echo 0 > "$FIXTURE/service-active" ;;
+            *) exit 98 ;;
+        esac ;;
+    daemon-reload)
+        if [ "${MOCK_RELOAD_FAIL:-0}" = 1 ] && [ ! -f "$FIXTURE/reload-failed" ]; then
+            touch "$FIXTURE/reload-failed"
+            exit 26
+        fi ;;
+
     *) exit 99 ;;
 esac''')
         self.stub(self.bin / "readlink", 'echo /nix/store/old-user-environment')
@@ -97,6 +135,12 @@ exit "${MOCK_PGREP_STATUS:-1}"''')
     def event_lines(self):
         return self.events.read_text().splitlines() if self.events.exists() else []
 
+    def assert_ordered_start(self):
+        events = self.event_lines()
+        self.assertLess(events.index("service start nix-daemon.socket"), events.index("service start nix-daemon.service"))
+        self.assertEqual((self.work / "socket-active").read_text().strip(), "1")
+        self.assertEqual((self.work / "service-active").read_text().strip(), "1")
+
     def test_numeric_versions_refuse_downgrades_and_unknown_formats(self):
         for installed, allowed in [
             ("2.9.9", True), ("2.35.3", True), ("2.35.4", True),
@@ -110,6 +154,7 @@ exit "${MOCK_PGREP_STATUS:-1}"''')
     def test_upgrade_preserves_profile_and_creates_rollback_before_restart(self):
         result = self.upgrade()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_ordered_start()
         self.assertEqual(self.system_version.read_text().strip(), "2.35.4")
         self.assertEqual(self.daemon_version.read_text().strip(), "2.35.4")
         roots = list(self.rollbacks.glob("*/profile"))
@@ -141,7 +186,8 @@ exit "${MOCK_PGREP_STATUS:-1}"''')
         self.assertIn("raced", result.stderr)
         self.assertEqual(self.system_version.read_text().strip(), "2.28.5")
         self.assertEqual((self.dropins / "90-dots-nix.conf").read_text(), previous)
-        self.assertIn("service start nix-daemon.service nix-daemon.socket", self.event_lines())
+        self.assert_ordered_start()
+        self.assertEqual(self.daemon_version.read_text().strip(), "2.28.5")
         self.assertFalse(any("kill" in line for line in self.event_lines()))
 
     def test_failed_profile_install_never_stops_service(self):
@@ -179,13 +225,65 @@ exit "${MOCK_PGREP_STATUS:-1}"''')
         self.assertIn("legacy", result.stderr)
         self.assertFalse(self.events.exists())
 
-    def test_stop_restart_failure_retains_recovery_point(self):
-        self.env["MOCK_START_FAIL"] = "1"
+    def test_socket_start_failure_keeps_new_profile_and_dropin_without_retry(self):
+        self.env["MOCK_SOCKET_START_FAIL"] = "1"
         result = self.upgrade()
         self.assertEqual(result.returncode, 23, result.stderr)
-        self.assertEqual(self.system_version.read_text().strip(), "2.28.5")
+        self.assertEqual(self.system_version.read_text().strip(), "2.35.4")
+        self.assertTrue((self.dropins / "90-dots-nix.conf").exists())
         self.assertEqual(len(list(self.rollbacks.glob("*/profile"))), 1)
-        self.assertIn("rollback point:", result.stderr)
+        self.assertIn("Startup was attempted", result.stderr)
+        self.assertEqual(self.event_lines().count("service start nix-daemon.socket"), 1)
+        self.assertNotIn("service start nix-daemon.service", self.event_lines())
+        self.assertFalse(any("--set" in line for line in self.event_lines()))
+
+    def test_socket_activation_can_start_daemon_before_explicit_service_start(self):
+        self.env["MOCK_SOCKET_ACTIVATION"] = "1"
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_ordered_start()
+        self.assertEqual(self.daemon_version.read_text().strip(), "2.35.4")
+
+    def assert_partial_start_preserved(self, failure, socket_activation="1"):
+        self.env.update(MOCK_SOCKET_ACTIVATION=socket_activation, **{failure: "1"})
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 23, result.stderr)
+        self.assertEqual(self.system_version.read_text().strip(), "2.35.4")
+        self.assertEqual(self.daemon_version.read_text().strip(), "2.35.4")
+        self.assertEqual((self.work / "service-active").read_text().strip(), "1")
+        self.assertTrue((self.dropins / "90-dots-nix.conf").exists())
+        events = self.event_lines()
+        self.assertFalse(any("--set" in line for line in events))
+        self.assertEqual(events.count("service start nix-daemon.socket"), 1)
+        # No recovery stop/restart after either startup attempt.
+        self.assertEqual(events.count("service stop nix-daemon.service"), 1)
+        self.assertEqual(events.count("service stop nix-daemon.socket"), 1)
+
+    def test_partial_socket_start_never_rolls_back_running_new_daemon(self):
+        self.assert_partial_start_preserved("MOCK_SOCKET_START_PARTIAL_FAIL")
+        self.assertNotIn("service start nix-daemon.service", self.event_lines())
+
+    def test_partial_service_start_never_rolls_back_running_new_daemon(self):
+        self.assert_partial_start_preserved("MOCK_SERVICE_START_PARTIAL_FAIL", socket_activation="0")
+
+    def test_reload_failure_restores_profile_before_socket_first_recovery(self):
+        self.env["MOCK_RELOAD_FAIL"] = "1"
+        result = self.upgrade()
+        self.assertEqual(result.returncode, 26, result.stderr)
+        self.assertEqual(self.system_version.read_text().strip(), "2.28.5")
+        self.assertEqual(self.daemon_version.read_text().strip(), "2.28.5")
+        self.assertFalse((self.dropins / "90-dots-nix.conf").exists())
+        self.assert_ordered_start()
+
+    def test_busy_after_socket_stop_recovers_listener_then_socket_in_order(self):
+        self.env["MOCK_BUSY_AT"] = "3"
+        result = self.upgrade()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.system_version.read_text().strip(), "2.28.5")
+        self.assertEqual(self.daemon_version.read_text().strip(), "2.28.5")
+        self.assert_ordered_start()
+        events = self.event_lines()
+        self.assertLess(events.index("service stop nix-daemon.service"), events.index("service start nix-daemon.socket"))
 
 
 if __name__ == "__main__":

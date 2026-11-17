@@ -64,10 +64,16 @@ nix_daemon_idle() {
     fi
 }
 
+# Each start must complete before the next job is submitted. A multi-unit start
+# can start the service before the socket, which then cannot bind its address.
+start_nix_daemon() {
+    systemctl start nix-daemon.socket && systemctl start nix-daemon.service
+}
+
 upgrade_linux_nix() (
     set -euo pipefail
     local target="$1" profile="$2" dropins="$3" rollback_root="$4"
-    local wanted pid old_env rollback dropin changed=0 stopped=0
+    local wanted pid old_env rollback dropin changed=0 stopped=0 startup_attempted=0
     wanted="$(nix_version "$target/bin/nix")"
     export PATH="$target/bin:$PATH"
     check_linux_nix "$wanted" "$profile"
@@ -88,15 +94,18 @@ upgrade_linux_nix() (
     dropin="$dropins/90-dots-nix.conf"
     if [[ -e "$dropin" ]]; then cp -p "$dropin" "$rollback/daemon.conf"; fi
     printf 'Nix rollback: %s\n' "$rollback"
+    echo '  When all Nix clients/builds are idle: sudo systemctl stop nix-daemon.socket && sudo systemctl stop nix-daemon.service'
     printf '  sudo %q --profile %q --set %q\n' "$target/bin/nix-env" "$profile" "$rollback/profile"
-    echo '  Restore daemon.conf to 90-dots-nix.conf (or remove that drop-in if no backup), then sudo systemctl daemon-reload && sudo systemctl restart nix-daemon.service nix-daemon.socket.'
+    echo '  Restore daemon.conf to 90-dots-nix.conf (or remove that drop-in if no backup), then sudo systemctl daemon-reload && sudo systemctl start nix-daemon.socket && sudo systemctl start nix-daemon.service.'
 
     recover() {
         local status="$?"
         trap - EXIT
         if (( status != 0 )); then
             echo "Nix transition failed; rollback point: $rollback" >&2
-            if (( changed )); then
+            if (( startup_attempted )); then
+                echo 'Startup was attempted: retaining the new profile/drop-in; inspect both Nix units before manual recovery.' >&2
+            elif (( changed )); then
                 NIX_REMOTE=local "$target/bin/nix-env" --profile "$profile" --set "$rollback/profile" || true
                 if [[ -e "$rollback/daemon.conf" ]]; then
                     cp -p "$rollback/daemon.conf" "$dropin"
@@ -106,7 +115,14 @@ upgrade_linux_nix() (
                 systemctl daemon-reload || true
             fi
         fi
-        if (( stopped )); then systemctl start nix-daemon.service nix-daemon.socket || true; fi
+        if (( stopped && ! startup_attempted )); then
+            # The failure may have preceded the listener stop. KillMode=process
+            # stops only that listener, preserving any racing worker, before
+            # recreating the old socket/listener in the required order.
+            if ! systemctl stop nix-daemon.service || ! start_nix_daemon; then
+                echo 'Could not restore the Nix socket/listener; manual recovery is required.' >&2
+            fi
+        fi
         exit "$status"
     }
     trap recover EXIT
@@ -130,10 +146,13 @@ upgrade_linux_nix() (
     fi
     printf '[Service]\nExecStart=\nExecStart=%s/bin/nix-daemon --daemon\n' "$profile" > "$dropin"
     systemctl daemon-reload
-    systemctl start nix-daemon.service nix-daemon.socket
+    # Socket startup itself can activate the new daemon, even if systemctl
+    # reports failure or the explicit service start subsequently fails. From
+    # this point retain the matching profile/drop-in and never auto-rollback
+    # or restart: a new client/build may already be using them.
+    startup_attempted=1
+    start_nix_daemon
     stopped=0
-    # After starting, do not roll back automatically: a new build may have
-    # connected. Leave a clear manual rollback point on verification failure.
     changed=0
     [[ "$(nix_version "$profile/bin/nix")" == "$wanted" ]]
     [[ "$(nix_daemon_version "$target/bin/nix")" == "$wanted" ]]

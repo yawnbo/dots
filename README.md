@@ -57,7 +57,8 @@ On Linux, the existing `switch` confirmation also authorizes the Nix transition:
    retry. Stop the socket/listener, check for racing workers, and write
    `/etc/systemd/system/nix-daemon.service.d/90-dots-nix.conf` so `ExecStart`
    follows the system profile instead of the installer's old hardcoded store
-   path. Reload systemd and start **only** the Nix service/socket. Racing workers
+   path. Reload systemd, start **only** the Nix socket and wait for completion,
+   then start the Nix service in a separate command. Racing workers
    are not killed; they cause an abort and restoration of the previous profile.
 6. Activate Home Manager, including Nix in the Linux user profile, and verify
    the user CLI and the running daemon both report 2.35.4. Existing Zsh
@@ -67,9 +68,13 @@ Linux `switch` requires the official multi-user legacy profile and active
 `nix-daemon.service`/`nix-daemon.socket`; NixOS, single-user, modern `nix profile`,
 and non-systemd installations fail closed instead of guessing a host upgrade.
 The idle checks are conservative, not a global lock against other administrators
-or new clients. Failed pre-start transitions attempt restoration; failures after
-starting the daemon retain the rollback point for manual recovery without
-interrupting new builds. If Home Manager activation fails after the system
+or new clients. Failed pre-start transitions attempt restoration, stopping only
+any remaining listener before starting the old socket and then service. Once
+socket startup is attempted, failures retain the new profile/drop-in and the
+rollback point for manual recovery: socket activation may already have launched
+the new daemon even when a start command reports failure. The installer does
+not automatically roll back or restart after that boundary, avoiding mixed
+versions and interruption of new builds. If Home Manager activation fails after the system
 transition, the verified upgraded daemon and its rollback point remain in place.
 
 After a successful switch, open a new login session and verify:
@@ -80,11 +85,15 @@ After a successful switch, open a new login session and verify:
 ~/.nix-profile/bin/nix store info --store daemon --json
 ```
 
-For manual system rollback, first ensure Nix clients/builds are idle. Use the
-printed `sudo .../bin/nix-env --profile /nix/var/nix/profiles/default --set
+For manual system rollback, first ensure Nix clients/builds are idle, then stop
+only Nix in order: `sudo systemctl stop nix-daemon.socket && sudo systemctl stop
+nix-daemon.service`. Use the printed `sudo .../bin/nix-env --profile /nix/var/nix/profiles/default --set
 .../profile` command, restore the saved `daemon.conf` to the drop-in above (or
 remove that drop-in if there was no backup), then run `sudo systemctl
-daemon-reload` and `sudo systemctl restart nix-daemon.service nix-daemon.socket`.
+daemon-reload`, then `sudo systemctl start nix-daemon.socket && sudo systemctl
+start nix-daemon.service`. Do not combine the two starts into a multi-unit
+command: the listener may start before the socket can bind. Inspect both units
+if either start fails; do not blindly roll back a potentially running daemon.
 The user profile is a separate Home Manager generation; roll it back separately
 if desired. Rollback GC roots are deliberately retained until manually removed.
 
