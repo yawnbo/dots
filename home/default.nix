@@ -24,8 +24,13 @@ in
     home.stateVersion = "25.11";
     programs.home-manager.enable = true;
     xdg.enable = true;
-    # Used to validate user settings; this does not replace the system daemon.
-    nix.package = pkgs.nix;
+    # Linux uses the same official binary for validation, the user CLI, and the
+    # system daemon (the latter is upgraded explicitly by install.sh switch).
+    # Keep Darwin on stable Nixpkgs, including supported Intel Mac packages.
+    nix.package = if pkgs.stdenv.hostPlatform.isLinux then
+      let package = lib.toDerivation (import ../nix/linux-nix.nix).${pkgs.stdenv.hostPlatform.system};
+      in package // { version = lib.getVersion package; }
+    else pkgs.nix;
     nix.settings.extra-experimental-features = [ "nix-command" "flakes" ];
 
     home.packages = with pkgs; [
@@ -41,7 +46,7 @@ in
       vscode-langservers-extracted lua-language-server gopls rust-analyzer stylua
       aster
     ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-      xsel wl-clipboard
+      config.nix.package xsel wl-clipboard
     ];
 
     home.sessionVariables = {

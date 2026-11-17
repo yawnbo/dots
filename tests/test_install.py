@@ -34,9 +34,37 @@ class InstallerTests(unittest.TestCase):
         self.stub("uname", 'case "$1" in -s) echo "$MOCK_SYSTEM";; -m) echo "$MOCK_ARCH";; esac')
         self.stub("id", 'case "$1" in -u) echo "$MOCK_UID";; -un) echo "$MOCK_USERNAME";; *) exit 1;; esac')
         self.stub("git", 'exit "$MOCK_GIT_STATUS"')
-        self.stub("nix", '''printf "%s\\n" "$@" > "$CAPTURE"
+        self.stub("nix", '''if [ "$1" = eval ]; then printf '%s\\n' "$MOCK_NIX_TARGET"; exit 0; fi
+printf "%s\\n" "$@" > "$CAPTURE"
+printf "%s\\n" "$*" >> "$CAPTURE.commands"
 printf "%s\\n" "$NIX_CONFIG" > "$CAPTURE.config"
 printf "%s\\n" "$DOTS_USERNAME" "$DOTS_HOME" "$DOTS_CHECKOUT" > "$CAPTURE.identity"''')
+        # Exercise installer orchestration separately from the real Linux
+        # transition helper (covered by test_linux_nix.py). Never inspect or
+        # modify the host's system profile or systemd service.
+        target = self.work / "release-nix-2.35.4"
+        (target / "bin").mkdir(parents=True)
+        shutil.copy2(self.bin / "nix", target / "bin/nix")
+        self.env["MOCK_NIX_TARGET"] = str(target)
+        self.stub("nix-store", 'printf "%s\\n" "$@" > "$CAPTURE.realise"')
+        startup = self.work / "linux-stubs"
+        startup.write_text('''source() {
+    builtin source "$@"
+    if [[ "$1" == */scripts/linux-nix.sh ]]; then
+        check_linux_nix() { echo check >> "$CAPTURE.linux-check"; return "${MOCK_CHECK_STATUS:-0}"; }
+        nix_version() {
+            if [[ "$1" == /nix/var/nix/profiles/default/bin/nix && ! -f "$CAPTURE.upgrade" ]]; then
+                echo "${MOCK_ROOT_VERSION:-2.35.4}"
+            else echo 2.35.4; fi
+        }
+        nix_daemon_version() {
+            if [[ -f "$CAPTURE.upgrade" ]]; then echo 2.35.4
+            else echo "${MOCK_DAEMON_VERSION:-2.35.4}"; fi
+        }
+    fi
+}
+''')
+        self.env["BASH_ENV"] = str(startup)
         self.login_shell = self.work / ".nix-profile/bin/zsh"
         self.login_shell.parent.mkdir(parents=True)
         self.login_shell.write_text('''#!/bin/sh
@@ -58,7 +86,14 @@ if [ "${MOCK_SHELL_REGISTERED:-0}" = 1 ] || [ -f "$CAPTURE.registered" ]; then e
 exit 1''')
         self.stub("sudo", '''printf '%s\\n' "$@" >> "$CAPTURE.sudo"
 if [ "${MOCK_SUDO_STATUS:-0}" != 0 ]; then exit "$MOCK_SUDO_STATUS"; fi
-# Privileged operations must happen only after activation and shell validation.
+if [ "$1" = bash ]; then
+    # The daemon transition happens only after a successful non-activating build.
+    test "$(sed -n '4p' "$CAPTURE")" = build
+    printf 'root-upgrade\\n' >> "$CAPTURE.commands"
+    touch "$CAPTURE.upgrade"
+    exit 0
+fi
+# Login-shell operations happen only after activation and shell validation.
 test -f "$CAPTURE"
 test -f "$CAPTURE.zsh-check"
 case "$1" in
@@ -258,6 +293,45 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
         self.assertFalse(Path(f"{self.capture}.zsh-check").exists())
         self.assertFalse(Path(f"{self.capture}.sudo").exists())
 
+    def test_linux_build_only_realises_and_builds(self):
+        self.env["MOCK_SYSTEM"] = "Linux"
+        result = self.run_script("build")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(Path(f"{self.capture}.realise").read_text().splitlines(), [
+            "--realise", self.env["MOCK_NIX_TARGET"],
+        ])
+        self.assertFalse(Path(f"{self.capture}.linux-check").exists())
+        self.assertFalse(Path(f"{self.capture}.sudo").exists())
+        self.assertEqual(len(Path(f"{self.capture}.commands").read_text().splitlines()), 1)
+
+    def test_linux_upgrade_is_after_build_and_before_activation(self):
+        self.env.update(MOCK_SYSTEM="Linux", MOCK_ROOT_VERSION="2.28.5", MOCK_DAEMON_VERSION="2.28.5")
+        result = self.run_script("switch", answer="yes\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        commands = Path(f"{self.capture}.commands").read_text().splitlines()
+        self.assertEqual(len(commands), 3)
+        self.assertIn(" -- build ", commands[0])
+        self.assertEqual(commands[1], "root-upgrade")
+        self.assertIn(" -- switch ", commands[2])
+        self.assertTrue(Path(f"{self.capture}.upgrade").exists())
+
+    def test_linux_failed_build_does_not_upgrade_or_activate(self):
+        self.env.update(MOCK_SYSTEM="Linux", MOCK_ROOT_VERSION="2.28.5")
+        target_nix = Path(self.env["MOCK_NIX_TARGET"]) / "bin/nix"
+        target_nix.write_text("#!/bin/sh\nexit 17\n")
+        result = self.run_script("switch", answer="yes\n")
+        self.assertEqual(result.returncode, 17, result.stderr)
+        self.assertFalse(Path(f"{self.capture}.sudo").exists())
+        self.assertFalse(Path(f"{self.capture}.zsh-check").exists())
+
+    def test_linux_preflight_failure_does_not_realise_activate_or_use_sudo(self):
+        self.env.update(MOCK_SYSTEM="Linux", MOCK_CHECK_STATUS="31")
+        result = self.run_script("switch", answer="yes\n")
+        self.assertEqual(result.returncode, 31, result.stderr)
+        self.assertFalse(self.capture.exists())
+        self.assertFalse(Path(f"{self.capture}.realise").exists())
+        self.assertFalse(Path(f"{self.capture}.sudo").exists())
+
     def test_failed_activation_does_not_change_login_shell(self):
         self.stub("nix", "exit 17")
         result = self.run_script("switch", answer="yes\n")
@@ -302,17 +376,14 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
         self.assertNotEqual(self.run_script("switch").returncode, 0)
         self.assertFalse(self.capture.exists())
 
-    def test_missing_nix_is_installed_before_build(self):
+    def test_missing_nix_build_does_not_install_or_request_sudo(self):
         self.prepare_bootstrap()
         result = self.run_script("build")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(Path(f"{self.capture}.installer").read_text().splitlines(), ["--daemon"])
-        download = Path(f"{self.capture}.curl").read_text().splitlines()
-        self.assertIn("--fail", download)
-        self.assertIn("--proto-redir", download)
-        self.assertEqual(download[-1], "https://nixos.org/nix/install")
-        self.assertEqual(self.capture.read_text().splitlines()[3], "build")
-        self.assertEqual(list(self.work.glob("dots-nix-install.*")), [])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Build does not change the host", result.stderr)
+        self.assertFalse(Path(f"{self.capture}.installer").exists())
+        self.assertFalse(Path(f"{self.capture}.curl").exists())
+        self.assertFalse(Path(f"{self.capture}.sudo").exists())
 
     def test_existing_nix_does_not_run_installer(self):
         self.stub("curl", 'echo unexpected > "$CAPTURE.curl"; exit 99')
@@ -331,7 +402,7 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
     def test_missing_curl_has_actionable_error(self):
         self.prepare_bootstrap()
         (self.bin / "curl").unlink()
-        result = self.run_script("build")
+        result = self.run_script("switch", answer="yes\n")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Install curl first", result.stderr)
         self.assertFalse(self.capture.exists())
@@ -339,7 +410,7 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
     def test_failed_download_is_not_executed_and_is_cleaned_up(self):
         self.prepare_bootstrap()
         self.env["MOCK_DOWNLOAD_STATUS"] = "22"
-        result = self.run_script("build")
+        result = self.run_script("switch", answer="yes\n")
         self.assertEqual(result.returncode, 22, result.stderr)
         self.assertFalse(Path(f"{self.capture}.installer").exists())
         self.assertFalse(self.capture.exists())
@@ -348,7 +419,7 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
     def test_installer_failure_stops_home_manager_and_is_cleaned_up(self):
         self.prepare_bootstrap()
         self.env["MOCK_INSTALL_STATUS"] = "17"
-        result = self.run_script("build")
+        result = self.run_script("switch", answer="yes\n")
         self.assertEqual(result.returncode, 17, result.stderr)
         self.assertFalse(self.capture.exists())
         self.assertEqual(list(self.work.glob("dots-nix-install.*")), [])
@@ -356,7 +427,7 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
     def test_installer_without_usable_nix_has_actionable_error(self):
         self.prepare_bootstrap()
         self.env["MOCK_NO_PROFILE"] = "1"
-        result = self.run_script("build")
+        result = self.run_script("switch", answer="yes\n")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("nix is still unavailable", result.stderr)
         self.assertFalse(self.capture.exists())

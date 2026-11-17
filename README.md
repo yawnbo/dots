@@ -26,6 +26,71 @@ These local values choose the installation target; dependency versions remain
 pinned by `flake.lock`. Package-only flake outputs do not require local identity.
 Activation still asks for confirmation and backs up conflicting files.
 
+### Linux Nix CLI and daemon
+
+Linux pins **Nix 2.35.4**, using the exact official release store paths in
+`nix/linux-nix.nix`. The existing unstable input has 2.35.3, so it is not used
+for Nix. Neither `flake.lock`, the rest of Nixpkgs, nor Rust is upgraded.
+macOS keeps its stable Nixpkgs selection, including Intel Mac support; this
+installer does not manage the macOS daemon.
+
+`build` downloads the pinned Linux closure through the normal signed binary
+cache and builds the Home Manager generation. It does **not** install a system
+or user profile, bootstrap missing Nix, restart services, or request sudo.
+Run `switch` if Nix is not installed yet.
+
+On Linux, the existing `switch` confirmation also authorizes the Nix transition:
+
+1. Reject a newer CLI, user/system profile Nix, or running daemon rather than
+   downgrade it. Unrecognised version formats fail closed.
+2. Build the Home Manager generation before changing the host.
+3. If needed, use sudo to install the exact release into the official legacy
+   system profile, preserving other entries (such as CA certificates). This is
+   the same exact-path `nix-env --install` operation used by `nix upgrade-nix`,
+   without its `--no-sandbox` flag. Trust and sandbox settings are not changed.
+4. Retain the old entire system profile as a GC root under
+   `/nix/var/nix/gcroots/dots-nix-rollbacks/<timestamp>-<pid>/profile`, and back
+   up any previous `90-dots-nix.conf` drop-in alongside it. Print this rollback
+   point before changing the profile.
+5. Require an idle systemd daemon with `KillMode=process`. Any daemon child
+   (including an idle connected client) aborts the transition: close clients and
+   retry. Stop the socket/listener, check for racing workers, and write
+   `/etc/systemd/system/nix-daemon.service.d/90-dots-nix.conf` so `ExecStart`
+   follows the system profile instead of the installer's old hardcoded store
+   path. Reload systemd and start **only** the Nix service/socket. Racing workers
+   are not killed; they cause an abort and restoration of the previous profile.
+6. Activate Home Manager, including Nix in the Linux user profile, and verify
+   the user CLI and the running daemon both report 2.35.4. Existing Zsh
+   registration/login-shell behavior is unchanged.
+
+Linux `switch` requires the official multi-user legacy profile and active
+`nix-daemon.service`/`nix-daemon.socket`; NixOS, single-user, modern `nix profile`,
+and non-systemd installations fail closed instead of guessing a host upgrade.
+The idle checks are conservative, not a global lock against other administrators
+or new clients. Failed pre-start transitions attempt restoration; failures after
+starting the daemon retain the rollback point for manual recovery without
+interrupting new builds. If Home Manager activation fails after the system
+transition, the verified upgraded daemon and its rollback point remain in place.
+
+After a successful switch, open a new login session and verify:
+
+```sh
+~/.nix-profile/bin/nix --version
+/nix/var/nix/profiles/default/bin/nix --version
+~/.nix-profile/bin/nix store info --store daemon --json
+```
+
+For manual system rollback, first ensure Nix clients/builds are idle. Use the
+printed `sudo .../bin/nix-env --profile /nix/var/nix/profiles/default --set
+.../profile` command, restore the saved `daemon.conf` to the drop-in above (or
+remove that drop-in if there was no backup), then run `sudo systemctl
+daemon-reload` and `sudo systemctl restart nix-daemon.service nix-daemon.socket`.
+The user profile is a separate Home Manager generation; roll it back separately
+if desired. Rollback GC roots are deliberately retained until manually removed.
+
+Installer behavior can be checked on Linux without touching real profiles or
+services: `python3 tests/test_install.py` and `python3 tests/test_linux_nix.py`.
+
 ### Default development tools
 
 Rust and Cargo are pinned to **1.99.0** through `rust-overlay`. The overlay follows

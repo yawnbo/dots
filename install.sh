@@ -13,9 +13,12 @@ The default profile is <architecture>-<darwin|linux>.
 The current username, HOME, and checkout path are passed with --impure.
 Run as your own account, not root. If Nix is missing, this script runs the
 official multi-user Nix installer, which can request sudo access. It then
-continues with Home Manager without requiring a new shell. A successful switch
-also uses sudo if needed to register and select Zsh. Build leaves the login
-shell unchanged. This script does not remove packages or install Pi or VTR.
+continues with Home Manager without requiring a new shell.
+On Linux, switch also upgrades the system Nix profile and idle systemd daemon
+to the pinned release (keeping a rollback generation), never downgrading Nix.
+Build only downloads/builds store paths; it never bootstraps or activates Nix.
+A successful switch also uses sudo if needed to register and select Zsh.
+Build leaves the login shell unchanged. This script does not remove packages or install Pi or VTR.
 EOF
 }
 
@@ -59,9 +62,9 @@ export DOTS_CHECKOUT="$script_dir"
 # Git-backed flakes include tracked files only. Do not use path: here: it can
 # copy ignored files (including local secrets) into the world-readable store.
 if ! git -C "$script_dir" ls-files --error-unmatch -- \
-    flake.nix flake.lock home/default.nix home/lorri.nix >/dev/null 2>&1; then
+    flake.nix flake.lock home/default.nix home/lorri.nix nix/linux-nix.nix scripts/linux-nix.sh >/dev/null 2>&1; then
     echo 'Track the new Nix files before running the Git-backed flake:' >&2
-    echo '  git add flake.nix flake.lock home/default.nix home/lorri.nix' >&2
+    echo '  git add flake.nix flake.lock home/default.nix home/lorri.nix nix/linux-nix.nix scripts/linux-nix.sh' >&2
     exit 1
 fi
 
@@ -74,7 +77,7 @@ printf 'Profile: %s\nAccount: %s\nHome: %s\nCheckout: %s\n' \
 args=("$action" --impure --flake "$script_dir#$profile")
 if [[ "$action" == switch ]]; then
     backup="hm-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$"
-    printf 'Apply %s and set Nix Zsh as your login shell? Conflicting files will be backed up with suffix .%s. [y/N] ' \
+    printf 'Apply %s, upgrade Linux Nix CLI/idle daemon to the pinned release if needed, and set Nix Zsh as your login shell? Conflicting files will be backed up with suffix .%s. [y/N] ' \
         "$profile" "$backup"
     read -r answer || exit 1
     case "$answer" in
@@ -100,9 +103,13 @@ load_nix() {
 
 if ! command -v nix >/dev/null 2>&1; then
     # Reuse an installation whose shell environment has not been loaded yet.
-    load_nix
+    load_nix || true
 fi
 if ! command -v nix >/dev/null 2>&1; then
+    if [[ "$action" == build ]]; then
+        echo 'Nix is missing. Build does not change the host; run ./install.sh switch to install it.' >&2
+        exit 1
+    fi
     if ! command -v curl >/dev/null 2>&1; then
         echo 'Install curl first; it is required to download the Nix installer.' >&2
         exit 1
@@ -110,20 +117,58 @@ if ! command -v nix >/dev/null 2>&1; then
     echo 'Installing Nix with the official multi-user installer (sudo may be required).'
     nix_installer="$(mktemp "${TMPDIR:-/tmp}/dots-nix-install.XXXXXX")"
     trap 'rm -f -- "$nix_installer"' EXIT
+    # Keep first-time Linux installs on the same release as nix/linux-nix.nix.
+    installer_url=https://nixos.org/nix/install
+    if [[ "$platform" == linux ]]; then
+        installer_url=https://releases.nixos.org/nix/nix-2.35.4/install
+    fi
     # Download completely before executing; do not execute a partial response.
     curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
-        --output "$nix_installer" https://nixos.org/nix/install
+        --output "$nix_installer" "$installer_url"
     sh "$nix_installer" --daemon
     rm -f -- "$nix_installer"
     trap - EXIT
-    load_nix
+    load_nix || true
     if ! command -v nix >/dev/null 2>&1; then
         echo 'The Nix installer finished, but nix is still unavailable. Check its installation output.' >&2
         exit 1
     fi
 fi
 
-nix run "$script_dir#home-manager" -- "${args[@]}"
+nix_command=nix
+if [[ "$platform" == linux ]]; then
+    source "$script_dir/scripts/linux-nix.sh"
+    nix_target="$(nix eval --impure --raw --file "$script_dir/nix/linux-nix.nix" \
+        --apply "paths: paths.${architecture}-linux")"
+    nix_wanted="${nix_target##*-nix-}"
+    system_profile=/nix/var/nix/profiles/default
+    if [[ "$action" == switch ]]; then
+        check_linux_nix "$nix_wanted" "$system_profile"
+    fi
+    # Ordinary cache signature checks remain enabled. No source build or
+    # profile/service mutation is needed to fetch the official release closure.
+    nix-store --realise "$nix_target" >/dev/null
+    [[ "$(nix_version "$nix_target/bin/nix")" == "$nix_wanted" ]]
+    nix_command="$nix_target/bin/nix"
+    if [[ "$action" == switch ]]; then
+        # Finish the potentially long build before touching the system daemon.
+        "$nix_command" run "$script_dir#home-manager" -- build --impure --flake "$script_dir#$profile"
+        if [[ "$(nix_version "$system_profile/bin/nix")" != "$nix_wanted" || \
+              "$(nix_daemon_version "$nix_command")" != "$nix_wanted" ]]; then
+            sudo bash "$script_dir/scripts/linux-nix.sh" "$nix_target"
+        fi
+        # Catch another administrator's upgrade while our build was running.
+        check_linux_nix "$nix_wanted" "$system_profile"
+    fi
+fi
+
+"$nix_command" run "$script_dir#home-manager" -- "${args[@]}"
+
+if [[ "$action" == switch && "$platform" == linux ]]; then
+    [[ "$(nix_version "$HOME/.nix-profile/bin/nix")" == "$nix_wanted" ]]
+    [[ "$(nix_daemon_version "$nix_command")" == "$nix_wanted" ]]
+    echo "User Nix CLI and running daemon verified: $nix_wanted."
+fi
 
 if [[ "$action" == switch ]]; then
     # Use the stable profile link, not a store path that can be garbage-collected.
