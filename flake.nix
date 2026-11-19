@@ -19,8 +19,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     lorri = {
-      # Native hooks plus Kovari's atomic-save and virtual-source watcher fixes.
-      url = "github:kovari-industries/lorri/b08c597b15f1783e8340b522f6fb0a06acb9da84";
+      # Native hooks resume cached project watches after daemon restarts.
+      url = "github:kovari-industries/lorri/f676b8e4cc0956ed5ba25e9e4f6acf8891c05715";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     tpm-src = {

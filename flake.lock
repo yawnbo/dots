@@ -49,17 +49,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1792442537,
-        "narHash": "sha256-vCLnxpZoVBHdV8n6O79cIcm6wfy0+H4CjbIOugzXE1s=",
+        "lastModified": 1795128850,
+        "narHash": "sha256-Rgq01KVVlsTjkJnRM+mOOeoq/CxguwbeQ7vIQbbcNMQ=",
         "owner": "kovari-industries",
         "repo": "lorri",
-        "rev": "b08c597b15f1783e8340b522f6fb0a06acb9da84",
+        "rev": "f676b8e4cc0956ed5ba25e9e4f6acf8891c05715",
         "type": "github"
       },
       "original": {
         "owner": "kovari-industries",
         "repo": "lorri",
-        "rev": "b08c597b15f1783e8340b522f6fb0a06acb9da84",
+        "rev": "f676b8e4cc0956ed5ba25e9e4f6acf8891c05715",
         "type": "github"
       }
     },
