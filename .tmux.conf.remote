@@ -128,8 +128,7 @@ set -g @ukiyo-ignore-window-colors true
 # cpu-usage gpu-usage weather
 set -g @ukiyo-plugins "cpu-usage"
 set -g @ukiyo-show-powerline true
-set-option -a terminal-features 'xterm-kitty:RGB'
-set-option -as terminal-features ',xterm-kitty:clipboard,tmux-256color:clipboard,screen-256color:clipboard'
+set-option -as terminal-features ',xterm-kitty:RGB:clipboard:kittykeys,tmux-256color:clipboard:kittykeys,screen-256color:clipboard'
 
 bind r source-file ~/.tmux.conf \; display '~/.tmux.conf sourced'
 run '~/.tmux/plugins/tpm/tpm'

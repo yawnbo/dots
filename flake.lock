@@ -103,6 +103,7 @@
         "nixpkgs": "nixpkgs",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "rust-overlay": "rust-overlay",
+        "tmux-src": "tmux-src",
         "tpm-src": "tpm-src"
       }
     },
@@ -123,6 +124,23 @@
       "original": {
         "owner": "oxalica",
         "repo": "rust-overlay",
+        "type": "github"
+      }
+    },
+    "tmux-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797540507,
+        "narHash": "sha256-htb1ddD1SbmYA6fX5LcxRIHhp6OlyusbCCOojbke87U=",
+        "owner": "yawnbo",
+        "repo": "tmux",
+        "rev": "7845995229c298fe12028b48aa0f378535d04f20",
+        "type": "github"
+      },
+      "original": {
+        "owner": "yawnbo",
+        "repo": "tmux",
+        "rev": "7845995229c298fe12028b48aa0f378535d04f20",
         "type": "github"
       }
     },

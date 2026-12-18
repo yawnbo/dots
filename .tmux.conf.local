@@ -122,8 +122,7 @@ set -g @kanagawa-theme 'dragon'
 set -g @kanagawa-ignore-window-colors true
 # set -g @kanagawa-plugins "cpu-usage gpu-usage weather"
 set -g @kanagawa-show-powerline true
-set-option -a terminal-features 'xterm-kitty:RGB'
-set-option -as terminal-features ',xterm-kitty:clipboard,tmux-256color:clipboard,screen-256color:clipboard'
+set-option -as terminal-features ',xterm-kitty:RGB:clipboard:kittykeys,tmux-256color:clipboard,screen-256color:clipboard'
 
 bind r source-file ~/.tmux.conf \; display '~/.tmux.conf sourced'
 run '~/.tmux/plugins/tpm/tpm'

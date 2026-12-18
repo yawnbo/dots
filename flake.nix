@@ -23,13 +23,17 @@
       url = "github:kovari-industries/lorri/f676b8e4cc0956ed5ba25e9e4f6acf8891c05715";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    tmux-src = {
+      url = "github:yawnbo/tmux/7845995229c298fe12028b48aa0f378535d04f20";
+      flake = false;
+    };
     tpm-src = {
       url = "github:tmux-plugins/tpm";
       flake = false;
     };
   };
 
-  outputs = { nixpkgs, nixpkgs-unstable, home-manager, rust-overlay, aster, lorri, tpm-src, ... }:
+  outputs = { nixpkgs, nixpkgs-unstable, home-manager, rust-overlay, aster, lorri, tmux-src, tpm-src, ... }:
     let
       systems = [
         "aarch64-darwin"
@@ -44,9 +48,11 @@
           rust-overlay.overlays.default
           (_final: prev: {
             # Unstable dropped Intel Macs; build its tmux with stable dependencies there.
-            tmux = if system == "x86_64-darwin" then
+            tmux = (if system == "x86_64-darwin" then
               prev.callPackage "${nixpkgs-unstable}/pkgs/by-name/tm/tmux/package.nix" { }
-            else nixpkgs-unstable.legacyPackages.${system}.tmux;
+            else nixpkgs-unstable.legacyPackages.${system}.tmux).overrideAttrs (_: {
+              src = tmux-src;
+            });
           })
         ];
       };
