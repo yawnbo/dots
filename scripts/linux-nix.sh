@@ -33,19 +33,27 @@ nix_daemon_version() {
 }
 
 check_linux_nix() {
-    local wanted="$1" profile="$2" program version
-    for program in "$(command -v nix)" "$HOME/.nix-profile/bin/nix" "$profile/bin/nix"; do
+    local wanted="$1" profile="$2" program version system_version
+    for program in "$(command -v nix)" "$HOME/.nix-profile/bin/nix"; do
         if [[ -x "$program" ]]; then
             version="$(nix_version "$program")" || return
             nix_no_downgrade "$version" "$wanted" "$program" || return
         fi
     done
-    if [[ ! -f "$profile/manifest.nix" || -e "$profile/manifest.json" || -e /run/current-system ]]; then
-        echo 'Linux switch requires the official multi-user legacy Nix profile (not NixOS/nix profile).' >&2
+    if [[ -e "$profile/manifest.json" || -e /run/current-system ]]; then
+        echo 'Linux switch does not support NixOS or modern Nix profiles.' >&2
         return 1
     fi
+    system_version="$(nix_version "$profile/bin/nix")" || return
+    nix_no_downgrade "$system_version" "$wanted" "$profile/bin/nix" || return
     version="$(nix_daemon_version nix)" || return
     nix_no_downgrade "$version" "$wanted" daemon || return
+    if [[ ! -f "$profile/manifest.nix" ]] &&
+       [[ "$(readlink -f "$profile")" != /nix/store/*-nix-"$wanted" ||
+          "$system_version" != "$wanted" || "$version" != "$wanted" ]]; then
+        echo 'Nix upgrades require a legacy system profile. Direct installs must match the pinned CLI and daemon version.' >&2
+        return 1
+    fi
     if ! systemctl is-active --quiet nix-daemon.service || ! systemctl is-active --quiet nix-daemon.socket; then
         echo 'Linux switch requires active systemd nix-daemon.service and nix-daemon.socket.' >&2
         return 1

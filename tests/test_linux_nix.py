@@ -218,11 +218,27 @@ exit "${MOCK_PGREP_STATUS:-1}"''')
                 self.assertFalse(self.rollbacks.exists())
                 self.env.pop(key)
 
-    def test_modern_or_missing_profile_is_rejected(self):
+    def test_direct_profile_requires_matching_cli_and_daemon(self):
+        (self.profile / "manifest.nix").unlink()
+        self.stub(self.bin / "readlink", 'echo /nix/store/provisioned-nix-2.35.4')
+        self.env["PATH"] = f"{self.target}/bin:{self.env['PATH']}"
+        for cli, daemon, allowed in [
+            ("2.35.4", "2.35.4", True),
+            ("2.28.5", "2.35.4", False),
+            ("2.35.4", "2.28.5", False),
+        ]:
+            with self.subTest(cli=cli, daemon=daemon):
+                self.system_version.write_text(cli)
+                self.daemon_version.write_text(daemon)
+                result = self.run_helper('check_linux_nix 2.35.4 "$1"', self.profile)
+                self.assertEqual(result.returncode == 0, allowed, result.stderr)
+        self.assertTrue(all(line.startswith("service is-active ") for line in self.event_lines()))
+
+    def test_modern_profile_is_rejected(self):
         (self.profile / "manifest.json").touch()
         result = self.upgrade()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("legacy", result.stderr)
+        self.assertIn("modern Nix profiles", result.stderr)
         self.assertFalse(self.events.exists())
 
     def test_socket_start_failure_keeps_new_profile_and_dropin_without_retry(self):

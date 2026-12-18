@@ -64,9 +64,10 @@ On Linux, the existing `switch` confirmation also authorizes the Nix transition:
    the user CLI and the running daemon both report 2.35.4. Existing Zsh
    registration/login-shell behavior is unchanged.
 
-Linux `switch` requires the official multi-user legacy profile and active
-`nix-daemon.service`/`nix-daemon.socket`; NixOS, single-user, modern `nix profile`,
-and non-systemd installations fail closed instead of guessing a host upgrade.
+Linux `switch` accepts a system profile pointing directly to a Nix store package
+when the system CLI and running daemon both match the pinned version. Upgrades
+require a legacy profile. Both paths require active `nix-daemon.service` and
+`nix-daemon.socket`. NixOS and modern `nix profile` environments are unsupported.
 The idle checks are conservative, not a global lock against other administrators
 or new clients. Failed pre-start transitions attempt restoration, stopping only
 any remaining listener before starting the old socket and then service. Once
