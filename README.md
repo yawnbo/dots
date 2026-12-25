@@ -2,7 +2,7 @@
 ![macos screenshot](https://github.com/yawnbo/yawnbo/blob/main/media/dots/mac2.png?raw=true)
 Clone repo
 ``` bash
-git clone https://github.com/yawnbo/dots.git ~/
+git clone https://github.com/yawnbo/dots.git ~/dots
 ```
 Manager by nix+homemanager. Lorri for direnv.
 ```
@@ -26,9 +26,28 @@ These local values choose the installation target; dependency versions remain
 pinned by `flake.lock`. Package-only flake outputs do not require local identity.
 Activation still asks for confirmation and backs up conflicting files.
 
-### Linux Nix CLI and daemon
+### NixOS (including Aurora)
 
-Linux pins **Nix 2.35.4**, using the exact official release store paths in
+Run the same `build` and `switch` commands as your normal user with Git and
+Nix on PATH. On Linux with `/etc/NIXOS` or `/run/current-system`, the installer
+sets `DOTS_NIXOS=1` and runs standalone Home Manager using the existing Nix.
+It skips the pinned Linux CLI, Nix bootstrap, daemon changes and login-shell
+registration. Home Manager still configures Zsh and backs up conflicting files.
+
+To make Zsh your login shell, merge these settings into your NixOS configuration
+(`/etc/nixos/owner.nix` on Aurora), replacing `yourUser` with your login:
+
+```nix
+programs.zsh.enable = true;
+users.users.yourUser.shell = pkgs.zsh;
+```
+
+On Aurora, apply the system change with
+`sudo nixos-rebuild switch --flake /etc/nixos#aurora` and log in again.
+
+### Linux Nix CLI and daemon (non-NixOS)
+
+Other Linux distributions pin **Nix 2.35.4**, using the exact official release store paths in
 `nix/linux-nix.nix`. The existing unstable input has 2.35.3, so it is not used
 for Nix. Neither `flake.lock`, the rest of Nixpkgs, nor Rust is upgraded.
 macOS keeps its stable Nixpkgs selection, including Intel Mac support; this
@@ -67,7 +86,7 @@ On Linux, the existing `switch` confirmation also authorizes the Nix transition:
 Linux `switch` accepts a system profile pointing directly to a Nix store package
 when the system CLI and running daemon both match the pinned version. Upgrades
 require a legacy profile. Both paths require active `nix-daemon.service` and
-`nix-daemon.socket`. NixOS and modern `nix profile` environments are unsupported.
+`nix-daemon.socket`. Modern `nix profile` environments are unsupported by this transition.
 The idle checks are conservative, not a global lock against other administrators
 or new clients. Failed pre-start transitions attempt restoration, stopping only
 any remaining listener before starting the old socket and then service. Once

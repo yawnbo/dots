@@ -38,6 +38,7 @@ class InstallerTests(unittest.TestCase):
 printf "%s\\n" "$@" > "$CAPTURE"
 printf "%s\\n" "$*" >> "$CAPTURE.commands"
 printf "%s\\n" "$NIX_CONFIG" > "$CAPTURE.config"
+printf "%s\\n" "$DOTS_NIXOS" > "$CAPTURE.nixos"
 printf "%s\\n" "$DOTS_USERNAME" "$DOTS_HOME" "$DOTS_CHECKOUT" > "$CAPTURE.identity"''')
         # Exercise installer orchestration separately from the real Linux
         # transition helper (covered by test_linux_nix.py). Never inspect or
@@ -48,7 +49,14 @@ printf "%s\\n" "$DOTS_USERNAME" "$DOTS_HOME" "$DOTS_CHECKOUT" > "$CAPTURE.identi
         self.env["MOCK_NIX_TARGET"] = str(target)
         self.stub("nix-store", 'printf "%s\\n" "$@" > "$CAPTURE.realise"')
         startup = self.work / "linux-stubs"
-        startup.write_text('''source() {
+        startup.write_text('''test() {
+    case "$*" in
+        '-e /etc/NIXOS'|'-e /run/current-system') [[ "$2" == "${MOCK_NIXOS_MARKER:-}" ]] ;;
+        *) builtin test "$@" ;;
+    esac
+}
+source() {
+    if [[ "$1" == /nix/* ]]; then return 0; fi
     builtin source "$@"
     if [[ "$1" == */scripts/linux-nix.sh ]]; then
         check_linux_nix() { echo check >> "$CAPTURE.linux-check"; return "${MOCK_CHECK_STATUS:-0}"; }
@@ -127,14 +135,6 @@ esac''')
             (self.bin / command).symlink_to(shutil.which(command))
         profile = self.work / ".nix-profile/etc/profile.d/nix.sh"
         profile.parent.mkdir(parents=True)
-        startup = self.work / "bash-env"
-        startup.write_text('''source() {
-    case "$1" in
-        /nix/*) return 0 ;;
-        *) builtin source "$@" ;;
-    esac
-}
-''')
         installer = self.work / "mock-installer"
         installer.write_text('''#!/bin/sh
 set -eu
@@ -145,7 +145,7 @@ if [ "${MOCK_NO_PROFILE:-0}" = 0 ]; then
 fi
 ''')
         self.env.update(
-            PATH=str(self.bin), TMPDIR=str(self.work), BASH_ENV=str(startup),
+            PATH=str(self.bin), TMPDIR=str(self.work),
             MOCK_INSTALLER=str(installer), MOCK_NIX_BIN=str(installed_bin),
             MOCK_NIX_PROFILE=str(profile),
         )
@@ -292,6 +292,36 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(Path(f"{self.capture}.zsh-check").exists())
         self.assertFalse(Path(f"{self.capture}.sudo").exists())
+
+    def test_nixos_uses_home_manager_only(self):
+        self.env.update(MOCK_SYSTEM="Linux", MOCK_ARCH="aarch64", MOCK_CHECK_STATUS="31")
+        self.login_shell.unlink()
+        for action, marker in [("build", "/etc/NIXOS"), ("switch", "/run/current-system")]:
+            with self.subTest(action=action):
+                self.env["MOCK_NIXOS_MARKER"] = marker
+                result = self.run_script(action, answer="yes\n")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.capture.read_text().splitlines()
+                self.assertEqual(args[:7], [
+                    "run", f"{ROOT}#home-manager", "--", action, "--impure", "--flake",
+                    f"{ROOT}#aarch64-linux",
+                ])
+                self.assertEqual(Path(f"{self.capture}.nixos").read_text().strip(), "1")
+                if action == "switch":
+                    self.assertIn("Home Manager only", result.stdout)
+                    self.assertEqual(args[7], "-b")
+                    self.assertTrue(args[8].startswith("hm-backup-"))
+                for suffix in ["realise", "linux-check", "sudo", "zsh-check"]:
+                    self.assertFalse(Path(f"{self.capture}.{suffix}").exists())
+
+    def test_nixos_missing_nix_never_bootstraps(self):
+        self.prepare_bootstrap()
+        self.env.update(MOCK_SYSTEM="Linux", MOCK_NIXOS_MARKER="/etc/NIXOS")
+        result = self.run_script("switch", answer="yes\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("NixOS", result.stderr)
+        for suffix in ["curl", "installer", "sudo"]:
+            self.assertFalse(Path(f"{self.capture}.{suffix}").exists())
 
     def test_linux_build_only_realises_and_builds(self):
         self.env["MOCK_SYSTEM"] = "Linux"

@@ -7,17 +7,19 @@ Usage: ./install.sh [build|switch] [profile]
 
 build   Build the Home Manager configuration without activating it.
 switch  Build and activate after confirmation (default). Back up conflicts.
-        Register Nix's Zsh in /etc/shells and set it as your login shell.
+        Outside NixOS, register Nix's Zsh and set it as your login shell.
 
 The default profile is <architecture>-<darwin|linux>.
 The current username, HOME, and checkout path are passed with --impure.
-Run as your own account, not root. If Nix is missing, this script runs the
+Run as your own account, not root. NixOS uses the existing Nix installation
+and manages only your Home Manager profile, not the daemon or login shell.
+On other systems, if Nix is missing, switch runs the
 official multi-user Nix installer, which can request sudo access. It then
 continues with Home Manager without requiring a new shell.
-On Linux, switch also upgrades the system Nix profile and idle systemd daemon
+On non-NixOS Linux, switch also upgrades the system Nix profile and idle daemon
 to the pinned release (keeping a rollback generation), never downgrading Nix.
 Build only downloads/builds store paths; it never bootstraps or activates Nix.
-A successful switch also uses sudo if needed to register and select Zsh.
+Outside NixOS, switch uses sudo if needed to register and select Zsh.
 Build leaves the login shell unchanged. This script does not remove packages or install Pi or VTR.
 EOF
 }
@@ -58,6 +60,10 @@ DOTS_USERNAME="$(id -un)"
 export DOTS_USERNAME
 export DOTS_HOME="$HOME"
 export DOTS_CHECKOUT="$script_dir"
+export DOTS_NIXOS=0
+if [[ "$platform" == linux ]] && { test -e /etc/NIXOS || test -e /run/current-system; }; then
+    export DOTS_NIXOS=1
+fi
 
 # Git-backed flakes include tracked files only. Do not use path: here: it can
 # copy ignored files (including local secrets) into the world-readable store.
@@ -77,14 +83,27 @@ printf 'Profile: %s\nAccount: %s\nHome: %s\nCheckout: %s\n' \
 args=("$action" --impure --flake "$script_dir#$profile")
 if [[ "$action" == switch ]]; then
     backup="hm-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$"
-    printf 'Apply %s, upgrade Linux Nix CLI/idle daemon to the pinned release if needed, and set Nix Zsh as your login shell? Conflicting files will be backed up with suffix .%s. [y/N] ' \
-        "$profile" "$backup"
+    if [[ "$DOTS_NIXOS" == 1 ]]; then
+        printf 'Apply %s with Home Manager only (NixOS manages Nix and the login shell)? ' "$profile"
+    else
+        printf 'Apply %s, upgrade Linux Nix CLI/idle daemon to the pinned release if needed, and set Nix Zsh as your login shell? ' "$profile"
+    fi
+    printf 'Conflicting files will be backed up with suffix .%s. [y/N] ' "$backup"
     read -r answer || exit 1
     case "$answer" in
         y|Y|yes|YES) ;;
         *) echo 'Cancelled.'; exit 0 ;;
     esac
     args+=(-b "$backup")
+fi
+
+# NixOS owns the system profile, daemon, /etc/shells and login shell.
+if [[ "$DOTS_NIXOS" == 1 ]]; then
+    if ! command -v nix >/dev/null 2>&1; then
+        echo 'NixOS: system Nix is not on PATH. Check your login environment or NixOS configuration.' >&2
+        exit 1
+    fi
+    exec nix run "$script_dir#home-manager" -- "${args[@]}"
 fi
 
 load_nix() {

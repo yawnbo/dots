@@ -1,6 +1,8 @@
 { config, lib, pkgs, aster, tpm-src, ... }:
 
 let
+  isNixOS = pkgs.stdenv.hostPlatform.isLinux && builtins.getEnv "DOTS_NIXOS" == "1";
+
   # Home packages do not run development-shell setup hooks. Give the default
   # macOS compiler explicit iconv paths without affecting project compilers.
   defaultClang = pkgs.clang.override (lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
@@ -24,14 +26,15 @@ in
     home.stateVersion = "25.11";
     programs.home-manager.enable = true;
     xdg.enable = true;
-    # Linux uses the same official binary for validation, the user CLI, and the
-    # system daemon (the latter is upgraded explicitly by install.sh switch).
-    # Keep Darwin on stable Nixpkgs, including supported Intel Mac packages.
-    nix.package = if pkgs.stdenv.hostPlatform.isLinux then
-      let package = lib.toDerivation (import ../nix/linux-nix.nix).${pkgs.stdenv.hostPlatform.system};
-      in package // { version = lib.getVersion package; }
-    else pkgs.nix;
-    nix.settings.extra-experimental-features = [ "nix-command" "flakes" ];
+    # NixOS owns Nix and its configuration. Other Linux hosts use the pinned
+    # release for both the CLI and daemon; Darwin uses stable Nixpkgs.
+    nix = lib.mkIf (!isNixOS) {
+      package = if pkgs.stdenv.hostPlatform.isLinux then
+        let package = lib.toDerivation (import ../nix/linux-nix.nix).${pkgs.stdenv.hostPlatform.system};
+        in package // { version = lib.getVersion package; }
+      else pkgs.nix;
+      settings.extra-experimental-features = [ "nix-command" "flakes" ];
+    };
 
     home.packages = with pkgs; [
       git curl wget jq
@@ -46,8 +49,8 @@ in
       vscode-langservers-extracted lua-language-server gopls rust-analyzer stylua
       aster
     ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-      config.nix.package xsel wl-clipboard
-    ];
+      xsel wl-clipboard
+    ] ++ lib.optional (pkgs.stdenv.hostPlatform.isLinux && !isNixOS) config.nix.package;
 
     home.sessionVariables = {
       EDITOR = "nvim";
@@ -98,6 +101,10 @@ in
       # Configuration only: existing macOS services remain outside this setup.
       ".yabairc".source = ../.yabairc;
       ".skhdrc".source = ../.skhdrc;
+      ".local/bin/yabai-space" = {
+        executable = true;
+        text = "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ../scripts/yabai-space.py;
+      };
     };
 
     xdg.configFile = {
