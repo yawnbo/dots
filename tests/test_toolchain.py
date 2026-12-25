@@ -28,8 +28,12 @@ class ToolchainTests(unittest.TestCase):
         return result.stdout
 
     def test_rust_and_cargo_versions(self):
-        self.assertTrue(self.run_command(BIN / "rustc", "--version").startswith("rustc 1.99.0 "))
-        self.assertTrue(self.run_command(BIN / "cargo", "--version").startswith("cargo 1.99.0 "))
+        rustc = self.run_command(BIN / "rustc", "--version")
+        cargo = self.run_command(BIN / "cargo", "--version")
+        self.assertRegex(rustc, r"^rustc \d+\.\d+\.\d+ ")
+        self.assertRegex(cargo, r"^cargo \d+\.\d+\.\d+ ")
+        # Stable patch releases can ship an unchanged Cargo.
+        self.assertEqual(rustc.split()[1].rsplit(".", 1)[0], cargo.split()[1].rsplit(".", 1)[0])
 
     @unittest.skipUnless(sys.platform == "darwin", "macOS linker regression")
     def test_rust_can_link_iconv(self):

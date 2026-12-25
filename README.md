@@ -26,6 +26,23 @@ These local values choose the installation target; dependency versions remain
 pinned by `flake.lock`. Package-only flake outputs do not require local identity.
 Activation still asks for confirmation and backs up conflicting files.
 
+### Package sources
+
+Home Manager uses `nixpkgs-unstable` by default. Intel macOS stays on the last
+compatible Nixpkgs/Home Manager pair (26.05). The 25.11 `home.stateVersion`
+controls compatibility defaults, not the package source.
+
+On **ARM64 NixOS** only, the installer selects Aurora's `channel-testing`
+Nixpkgs revision with its Apple Silicon and Aurora overlays. Missing top-level
+package names fall back to unstable; older versions and build failures do not.
+The dots lock is independent of `/etc/nixos/flake.lock` and `aurora-update`.
+Run `nix flake update aurora` here to advance the Home Manager pin.
+
+Linux profiles install Mozilla's **Firefox Developer Edition**, not the regular
+or Nightly browser. The `firefox` input supplies `firefox-devedition-bin` for
+both ARM64 and x86-64. Update it regularly with `nix flake update firefox`,
+then run `./install.sh switch`. Neither macOS profile installs a browser.
+
 ### NixOS (including Aurora)
 
 Run the same `build` and `switch` commands as your normal user with Git and
@@ -48,10 +65,8 @@ On Aurora, apply the system change with
 ### Linux Nix CLI and daemon (non-NixOS)
 
 Other Linux distributions pin **Nix 2.35.4**, using the exact official release store paths in
-`nix/linux-nix.nix`. The existing unstable input has 2.35.3, so it is not used
-for Nix. Neither `flake.lock`, the rest of Nixpkgs, nor Rust is upgraded.
-macOS keeps its stable Nixpkgs selection, including Intel Mac support; this
-installer does not manage the macOS daemon.
+`nix/linux-nix.nix`, independently of the Nixpkgs revision. The installer
+does not manage the macOS daemon.
 
 `build` downloads the pinned Linux closure through the normal signed binary
 cache and builds the Home Manager generation. It does **not** install a system
@@ -122,8 +137,12 @@ services: `python3 tests/test_install.py` and `python3 tests/test_linux_nix.py`.
 
 ### Default development tools
 
-Rust and Cargo are pinned to **1.99.0** through `rust-overlay`. The overlay follows
-our existing Nixpkgs input; this does not upgrade the rest of the package set.
+Aster follows its default branch. Lorri follows `fix/native-cached-export-watch-resume`
+and tmux follows `kitty-keys` to retain the fork-specific changes. Rust and Cargo
+use the latest stable toolchain in the locked `rust-overlay`. To refresh just
+these inputs, run `nix flake update aster lorri tmux-src rust-overlay`, then
+`./install.sh build` before switching. Commit `flake.lock` to share the exact revisions.
+
 The Rust toolchain also includes matching rustfmt and Clippy components, plus
 the `aarch64-linux-android` and `wasm32-unknown-unknown` target standard libraries.
 

@@ -1,4 +1,4 @@
-{ config, lib, pkgs, aster, tpm-src, ... }:
+{ config, lib, pkgs, aster, firefoxDev, tpm-src, ... }:
 
 let
   isNixOS = pkgs.stdenv.hostPlatform.isLinux && builtins.getEnv "DOTS_NIXOS" == "1";
@@ -27,7 +27,7 @@ in
     programs.home-manager.enable = true;
     xdg.enable = true;
     # NixOS owns Nix and its configuration. Other Linux hosts use the pinned
-    # release for both the CLI and daemon; Darwin uses stable Nixpkgs.
+    # release for both the CLI and daemon; Darwin uses its Nixpkgs.
     nix = lib.mkIf (!isNixOS) {
       package = if pkgs.stdenv.hostPlatform.isLinux then
         let package = lib.toDerivation (import ../nix/linux-nix.nix).${pkgs.stdenv.hostPlatform.system};
@@ -42,14 +42,14 @@ in
       python3 python3Packages.pip lua luarocks luaPackages.luacheck
       # Clang already has priority 10; lowPrio GCC would also be 10 and collide.
       defaultClang clang-tools (lib.setPrio 20 gcc) libiconv gnumake cmake unzip
-      go (rust-bin.stable."1.99.0".default.override {
+      go (rust-bin.stable.latest.default.override {
         targets = [ "aarch64-linux-android" "wasm32-unknown-unknown" ];
       }) jdk nodejs_22
       eslint eslint_d pyright prettier typescript typescript-language-server
       vscode-langservers-extracted lua-language-server gopls rust-analyzer stylua
       aster
     ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-      xsel wl-clipboard
+      xsel wl-clipboard firefoxDev
     ] ++ lib.optional (pkgs.stdenv.hostPlatform.isLinux && !isNixOS) config.nix.package;
 
     home.sessionVariables = {
@@ -73,6 +73,7 @@ in
       enable = true;
       withPython3 = true;
       withNodeJs = true;
+      withRuby = true; # Preserve the pre-26.05 provider default.
       # No Nix-managed plugins: lazy.nvim and Mason retain ownership.
     };
 
