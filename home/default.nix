@@ -40,16 +40,22 @@ in
       git curl wget jq
       tmux ripgrep fd fzf eza lazygit starship zoxide zsh-autosuggestions
       python3 python3Packages.pip lua luarocks luaPackages.luacheck
-      # Clang already has priority 10; lowPrio GCC would also be 10 and collide.
+      # compilers + clang already has priority 10
       defaultClang clang-tools (lib.setPrio 20 gcc) libiconv gnumake cmake unzip
       go (rust-bin.stable.latest.default.override {
         targets = [ "aarch64-linux-android" "wasm32-unknown-unknown" ];
       }) jdk nodejs_22
+      # language servers
       eslint eslint_d pyright prettier typescript typescript-language-server
       vscode-langservers-extracted lua-language-server gopls rust-analyzer stylua
       aster
     ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-      xsel wl-clipboard firefoxDev
+      xsel wl-clipboard
+    # machines that are already setup are likely NOT nixos and probably already have a wm and browser.
+    # don't manage them here.
+    ] ++ lib.optionals isNixOS [
+      firefoxDev
+    ]
     ] ++ lib.optional (pkgs.stdenv.hostPlatform.isLinux && !isNixOS) config.nix.package;
 
     home.sessionVariables = {

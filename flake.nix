@@ -3,22 +3,23 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    aurora.url = "github:aurora-silicon/nixos-aurora/channel-testing";
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Intel Macs are no longer supported by unstable.
+    # Intel Macs are no longer supported by unstable. - this is stupid to manage here, i'm never using intel macs
     nixpkgs-intel.url = "github:NixOS/nixpkgs/nixos-26.05";
     home-manager-intel = {
       url = "github:nix-community/home-manager/release-26.05";
       inputs.nixpkgs.follows = "nixpkgs-intel";
     };
-    # Keep Aurora's own Nixpkgs pin and Apple Silicon overlays together.
-    aurora.url = "github:aurora-silicon/nixos-aurora/channel-testing";
+
     firefox = {
       url = "github:nix-community/flake-firefox-nightly";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
