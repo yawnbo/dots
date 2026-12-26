@@ -38,7 +38,7 @@ package names fall back to unstable; older versions and build failures do not.
 The dots lock is independent of `/etc/nixos/flake.lock` and `aurora-update`.
 Run `nix flake update aurora` here to advance the Home Manager pin.
 
-Linux profiles install Mozilla's **Firefox Developer Edition**, not the regular
+NixOS profiles install Mozilla's **Firefox Developer Edition**, not the regular
 or Nightly browser. The `firefox` input supplies `firefox-devedition-bin` for
 both ARM64 and x86-64. Update it regularly with `nix flake update firefox`,
 then run `./install.sh switch`. Neither macOS profile installs a browser.
@@ -50,6 +50,17 @@ Nix on PATH. On Linux with `/etc/NIXOS` or `/run/current-system`, the installer
 sets `DOTS_NIXOS=1` and runs standalone Home Manager using the existing Nix.
 It skips the pinned Linux CLI, Nix bootstrap, daemon changes and login-shell
 registration. Home Manager still configures Zsh and backs up conflicting files.
+
+On NixOS the system flake owns Hyprland and the login method. Home Manager
+installs the desktop apps and links the files under `~/.config/hypr` individually.
+From a TTY, check the Lua configuration with `Hyprland --verify-config` and run
+`start-hyprland`. Super+Q opens Kitty, Super+W Firefox Developer Edition, Alt+Space
+Wofi. The old DP-1/DP-3 layout is opt-in with `HYPR_DESKTOP_MONITORS=1`. Hyprpaper
+starts only if `~/Pictures/villawall.png` exists. The idle config notifies, not locks.
+
+GitHub CLI writes login state to `$XDG_STATE_HOME/gh` on NixOS. Start a fresh
+login shell after switching before running `gh auth login`. Do not put tokens,
+`hosts.yml` or the writable gh directory in this checkout.
 
 To make Zsh your login shell, merge these settings into your NixOS configuration
 (`/etc/nixos/owner.nix` on Aurora), replacing `yourUser` with your login:

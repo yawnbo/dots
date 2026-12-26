@@ -51,16 +51,18 @@ in
       aster
     ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
       xsel wl-clipboard
-    # machines that are already setup are likely NOT nixos and probably already have a wm and browser.
-    # don't manage them here.
     ] ++ lib.optionals isNixOS [
-      firefoxDev
-    ]
+      # The system flake provides Hyprland; these are the apps used by the Lua config.
+      firefoxDev kitty thunar wofi waybar mako hyprpaper hypridle hyprshot
+      hyprpolkitagent libnotify killall qt6Packages.qt6ct gh nerd-fonts.roboto-mono
     ] ++ lib.optional (pkgs.stdenv.hostPlatform.isLinux && !isNixOS) config.nix.package;
 
     home.sessionVariables = {
       EDITOR = "nvim";
       JAVA_HOME = pkgs.jdk.home;
+    } // lib.optionalAttrs isNixOS {
+      # gh rewrites config.yml and hosts.yml during login. Keep both outside the store.
+      GH_CONFIG_DIR = "${config.xdg.stateHome}/gh";
     };
 
     programs.zsh = {
@@ -95,6 +97,16 @@ in
       fi
     '';
 
+    # Replace only the old Home Manager directory link, not a user's own directory.
+    # Otherwise linkGeneration would try to create the new files inside /nix/store.
+    home.activation.migrateHyprLink = lib.mkIf pkgs.stdenv.hostPlatform.isLinux
+      (lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
+        hyprDir=${lib.escapeShellArg "${config.xdg.configHome}/hypr"}
+        if [[ -L "$hyprDir" && $(readlink "$hyprDir") == /nix/store/*-home-manager-files/.config/hypr ]]; then
+          run unlink "$hyprDir"
+        fi
+      '');
+
     home.file = {
       ".clang-format".source = ../.clang-format;
       ".vimrc".source = ../.vimrc;
@@ -126,7 +138,9 @@ in
     } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
       "sketchybar".source = ../.config/sketchybar;
     } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-      "hypr".source = ../.config/hypr;
+      "hypr/hyprland.lua".source = ../.config/hypr/hyprland.lua;
+      "hypr/hypridle.conf".source = ../.config/hypr/hypridle.conf;
+      "hypr/hyprpaper.conf".source = ../.config/hypr/hyprpaper.conf;
       "river".source = ../.config/river;
       "waybar".source = ../.config/waybar;
     };
