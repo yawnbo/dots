@@ -14,12 +14,6 @@
       url = "github:nix-community/home-manager/release-26.05";
       inputs.nixpkgs.follows = "nixpkgs-intel";
     };
-
-    firefox = {
-      url = "github:nix-community/flake-firefox-nightly";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -44,7 +38,7 @@
   };
 
   outputs = { nixpkgs, home-manager, nixpkgs-intel, home-manager-intel, aurora,
-              firefox, rust-overlay, aster, lorri, tmux-src, tpm-src, ... }:
+              rust-overlay, aster, lorri, tmux-src, tpm-src, ... }:
     let
       systems = [
         "aarch64-darwin"
@@ -72,7 +66,10 @@
               # Use the newer recipe with 26.05 dependencies on Intel Macs.
               tmux = (if system == "x86_64-darwin" then
                 prev.callPackage "${nixpkgs}/pkgs/by-name/tm/tmux/package.nix" { }
-              else prev.tmux).overrideAttrs (_: { src = tmux-src; });
+              else prev.tmux).overrideAttrs (_: { 
+		src = tmux-src;
+		version = "3.7c";
+	      });
             })
           ];
         };
@@ -99,7 +96,6 @@
           inherit pkgs;
           extraSpecialArgs = toolsFor pkgs // {
             inherit tpm-src;
-            firefoxDev = firefox.packages.${system}.firefox-devedition-bin;
           };
           modules = [
             ./home/default.nix

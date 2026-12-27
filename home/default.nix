@@ -1,4 +1,4 @@
-{ config, lib, pkgs, aster, firefoxDev, tpm-src, ... }:
+{ config, lib, pkgs, aster, tpm-src, ... }:
 
 let
   isNixOS = pkgs.stdenv.hostPlatform.isLinux && builtins.getEnv "DOTS_NIXOS" == "1";
@@ -37,7 +37,7 @@ in
     };
 
     home.packages = with pkgs; [
-      git curl wget jq
+      git gh curl wget jq
       tmux ripgrep fd fzf eza lazygit starship zoxide zsh-autosuggestions
       python3 python3Packages.pip lua luarocks luaPackages.luacheck
       # compilers + clang already has priority 10
@@ -50,11 +50,11 @@ in
       vscode-langservers-extracted lua-language-server gopls rust-analyzer stylua
       aster
     ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-      xsel wl-clipboard
+      xsel wl-clipboard gh
     ] ++ lib.optionals isNixOS [
-      # The system flake provides Hyprland; these are the apps used by the Lua config.
-      firefoxDev kitty thunar wofi waybar mako hyprpaper hypridle hyprshot
-      hyprpolkitagent libnotify killall qt6Packages.qt6ct gh nerd-fonts.roboto-mono
+    # optional line for if i want to manage nixos pkgs with homemanager. i don't really want to,
+    # plus it's gui only.
+    ] ++ lib.optionals isNixOS [
     ] ++ lib.optional (pkgs.stdenv.hostPlatform.isLinux && !isNixOS) config.nix.package;
 
     home.sessionVariables = {
@@ -77,8 +77,14 @@ in
       '';
     };
 
+    programs.gh = {
+      enable = true;
+      gitCredentialHelper.enable = true;
+    };
+
     programs.neovim = {
       enable = true;
+      sideloadInitLua = true;
       withPython3 = true;
       withNodeJs = true;
       withRuby = true; # Preserve the pre-26.05 provider default.
