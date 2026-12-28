@@ -24,7 +24,7 @@
     };
     lorri = {
       # Native hooks resume cached project watches after daemon restarts.
-      url = "github:kovari-industries/lorri/fix/native-cached-export-watch-resume";
+      url = "github:Kovari-Industries/lorri/91c34c000487ec62d70ab08a3048e920d2f21d06";
       flake = false;
     };
     tmux-src = {
