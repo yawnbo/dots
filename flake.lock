@@ -369,7 +369,8 @@
         "nixpkgs": "nixpkgs_2",
         "rust-overlay": "rust-overlay",
         "tmux-src": "tmux-src",
-        "tpm-src": "tpm-src"
+        "tpm-src": "tpm-src",
+        "waybar-spaces": "waybar-spaces"
       }
     },
     "rust-overlay": {
@@ -452,6 +453,21 @@
       "original": {
         "owner": "tmux-plugins",
         "repo": "tpm",
+        "type": "github"
+      }
+    },
+    "waybar-spaces": {
+      "locked": {
+        "lastModified": 1798532010,
+        "narHash": "sha256-ZzbqQ+lc8OdBqwwMXOUOD7UafVkQvpEnORRtp8ob6Lw=",
+        "owner": "yawnbo",
+        "repo": "waybar-spaces",
+        "rev": "2b620e44fdfe423efc28976b924ecdd88dbca7e6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "yawnbo",
+        "repo": "waybar-spaces",
         "type": "github"
       }
     }

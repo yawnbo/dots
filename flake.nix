@@ -5,6 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     aurora.url = "github:aurora-silicon/nixos-aurora/channel-testing";
     hyprland-jit.url = "github:yawnbo/hyprland-jit";
+    waybar-spaces.url = "github:yawnbo/waybar-spaces";
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";

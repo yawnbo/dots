@@ -86,6 +86,14 @@ For another machine, define a separate `nixosConfigurations.<host>` in
 `flake.nix` and import that machine's own host module and hardware settings.
 Only the selected host is evaluated. Do not reuse Aurora's disk layout.
 
+#### Waybar workspaces
+
+[waybar-spaces](https://github.com/yawnbo/waybar-spaces) supplies the SVG
+workspace buttons. NixOS builds the plugin against the host's Waybar and
+Hyprland; layout and styling stay in `.config/waybar/`. Update only this
+pin with `nix flake update waybar-spaces`. After switching, reload it with
+`systemctl --user restart waybar`.
+
 #### Aurora frame scheduling
 
 [hyprland-jit](https://github.com/yawnbo/hyprland-jit) patches Aurora's

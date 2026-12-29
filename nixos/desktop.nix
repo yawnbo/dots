@@ -1,4 +1,4 @@
-{ config, pkgs, ... }:
+{ config, inputs, pkgs, ... }:
 
 let
   # Adwaita's smallest Xcursor is 24px. Supply real 18px frames; libXcursor
@@ -39,28 +39,11 @@ let
     PY
   '';
 
-  simpleIcons = pkgs.runCommand "simple-icons-16.41.0" {
-    src = pkgs.fetchurl {
-      url = "https://registry.npmjs.org/simple-icons/-/simple-icons-16.41.0.tgz";
-      hash = "sha256-HDRJJB0waebNt3j2RHesfk68X/8+MVpGsG1ThuzrQsE=";
-    };
-  } ''
-    mkdir "$out"
-    tar -xzf "$src" -C "$out" --strip-components=2 package/icons
-  '';
-  spaces = pkgs.writeScriptBin "waybar-spaces" (
-    "#!${pkgs.python3}/bin/python3\n"
-    + builtins.replaceStrings [ "@icons@" ] [ "${simpleIcons}" ] (builtins.readFile ../scripts/waybar-spaces.py)
-  );
-
-  spacesModule = pkgs.runCommandCC "waybar-spaces.so" {
-    nativeBuildInputs = [ pkgs.pkg-config ];
-    buildInputs = [ pkgs.gtk3 ];
-  } ''
-    $CC -O2 -Wall -shared -fPIC -o "$out" ${../scripts/waybar-spaces.c} \
-      -I${pkgs.waybar.src}/resources/custom_modules/cffi_example \
-      $(pkg-config --cflags --libs gtk+-3.0 gio-unix-2.0)
-  '';
+  desktopControl = pkgs.writeScriptBin "desktop-control" ("#!${pkgs.python3}/bin/python3\n" + builtins.readFile ../scripts/desktop-control.py);
+  spacesModule = inputs.waybar-spaces.lib.mkModule {
+    inherit pkgs;
+    hyprland = config.programs.hyprland.package;
+  };
   waybarConfig = pkgs.runCommandLocal "waybar-config" {} ''
     mkdir "$out"
     substitute ${../.config/waybar/config} "$out/config" --replace-fail '@spacesModule@' '${spacesModule}'
@@ -81,8 +64,7 @@ let
   '';
 in {
   environment.systemPackages = with pkgs; [
-    xsel wl-clipboard hyprlock smallCursors adwaita-icon-theme spaces
-    (writeScriptBin "desktop-control" ("#!${python3}/bin/python3\n" + builtins.readFile ../scripts/desktop-control.py))
+    xsel wl-clipboard hyprlock smallCursors adwaita-icon-theme desktopControl
   ];
   environment.pathsToLink = [ "/share/icons" ];
   environment.sessionVariables = {
@@ -117,6 +99,8 @@ in {
   };
   systemd.user.services.waybar = {
     overrideStrategy = "asDropin";
+    # The volume controls run in the service, not the login shell.
+    path = [ desktopControl pkgs.wireplumber pkgs.libnotify ];
     serviceConfig.ExecReload = [ "" "${pkgs.procps}/bin/kill -SIGUSR2 $MAINPID" ];
   };
 
