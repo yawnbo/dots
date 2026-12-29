@@ -1,0 +1,41 @@
+font=DejaVu Sans 12
+background-color=#171c29cf
+text-color=#f6f8ff
+border-color=#e6eeff48
+border-size=1
+border-radius=21
+padding=16,20
+outer-margin=16
+margin=6
+width=370
+height=180
+icon-border-radius=10
+max-icon-size=40
+default-timeout=5000
+anchor=top-right
+layer=overlay
+
+[urgency=critical]
+border-color=#ff9294bb
+default-timeout=0
+
+[app-name=notify-send summary="Home Manager"]
+invisible=1
+ignore-timeout=1
+default-timeout=1
+history=0
+
+[app-name=Controls]
+anchor=top-center
+# Clear the built-in camera when windows run to the top edge.
+outer-margin=80,16,16,16
+width=290
+height=64
+border-radius=27
+font=DejaVu Sans Bold 12
+text-alignment=center
+format=%s
+progress-color=over #9acaff4f
+icons=0
+history=0
+default-timeout=1200

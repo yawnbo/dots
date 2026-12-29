@@ -1,0 +1,12 @@
+width=680
+height=464
+location=center
+prompt=Search applications
+allow_images=true
+image_size=32
+insensitive=true
+matching=fuzzy
+hide_scroll=true
+gtk_dark=true
+layer=overlay
+term=kitty

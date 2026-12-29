@@ -4,15 +4,16 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     aurora.url = "github:aurora-silicon/nixos-aurora/channel-testing";
+    hyprland-jit.url = "github:yawnbo/hyprland-jit";
     home-manager = {
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Intel Macs are no longer supported by unstable. - this is stupid to manage here, i'm never using intel macs
-    nixpkgs-intel.url = "github:NixOS/nixpkgs/nixos-26.05";
-    home-manager-intel = {
-      url = "github:nix-community/home-manager/release-26.05";
-      inputs.nixpkgs.follows = "nixpkgs-intel";
+    # Keep Nightly on the workstation's NixOS package set, separate from CLI tools.
+    nixos-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
+    firefox-nightly = {
+      url = "github:nix-community/flake-firefox-nightly";
+      inputs.nixpkgs.follows = "nixos-unstable";
     };
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
@@ -37,23 +38,13 @@
     };
   };
 
-  outputs = { nixpkgs, home-manager, nixpkgs-intel, home-manager-intel, aurora,
-              rust-overlay, aster, lorri, tmux-src, tpm-src, ... }:
+  outputs = { nixpkgs, home-manager, hyprland-jit, aurora, rust-overlay,
+              aster, lorri, tmux-src, tpm-src, ... }@inputs:
     let
-      systems = [
-        "aarch64-darwin"
-        "x86_64-darwin"
-        "aarch64-linux"
-        "x86_64-linux"
-      ];
+      systems = [ "aarch64-darwin" "aarch64-linux" "x86_64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
-      managerFor = system: if system == "x86_64-darwin" then home-manager-intel else home-manager;
       pkgsFor = system: useAurora:
-        let
-          source = if useAurora then aurora.inputs.nixpkgs
-            else if system == "x86_64-darwin" then nixpkgs-intel
-            else nixpkgs;
-        in import source {
+        import (if useAurora then aurora.inputs.nixpkgs else nixpkgs) {
           inherit system;
           overlays = nixpkgs.lib.optionals useAurora [
             aurora.inputs.apple-silicon.overlays.default
@@ -63,13 +54,10 @@
           ] ++ [
             rust-overlay.overlays.default
             (_: prev: {
-              # Use the newer recipe with 26.05 dependencies on Intel Macs.
-              tmux = (if system == "x86_64-darwin" then
-                prev.callPackage "${nixpkgs}/pkgs/by-name/tm/tmux/package.nix" { }
-              else prev.tmux).overrideAttrs (_: { 
-		src = tmux-src;
-		version = "3.7c";
-	      });
+              tmux = prev.tmux.overrideAttrs (_: {
+                src = tmux-src;
+                version = "3.7c";
+              });
             })
           ];
         };
@@ -84,15 +72,24 @@
         in if value != "" then value else
           throw "Missing ${name}. Use ./install.sh build or switch to supply local identity with --impure.";
     in {
-      packages = forAllSystems (system: toolsFor (pkgsFor system false) // {
-        home-manager = (managerFor system).packages.${system}.home-manager;
-      });
+      # Each named host loads its own modules only when selected.
+      nixosConfigurations.aurora = import ./nixos/aurora.nix inputs;
+      nixosModules.owner = ./nixos/owner.nix;
+      # Let NixOS supply the graphics stack. Standalone Linux can build the package directly.
+      nixosModules.hyprland-jit = hyprland-jit.nixosModules.default;
+      packages = forAllSystems (system:
+        let pkgs = pkgsFor system false;
+        in toolsFor pkgs // {
+          home-manager = home-manager.packages.${system}.home-manager;
+        } // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          hyprland-jit = hyprland-jit.lib.patchHyprland pkgs.hyprland;
+        });
 
       homeConfigurations = forAllSystems (system:
         let
           useAurora = system == "aarch64-linux" && builtins.getEnv "DOTS_NIXOS" == "1";
           pkgs = pkgsFor system useAurora;
-        in (managerFor system).lib.homeManagerConfiguration {
+        in home-manager.lib.homeManagerConfiguration {
           inherit pkgs;
           extraSpecialArgs = toolsFor pkgs // {
             inherit tpm-src;

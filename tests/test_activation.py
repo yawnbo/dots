@@ -26,6 +26,11 @@ class ConfigLayoutTests(unittest.TestCase):
         self.init = self.source / "nvim/init.lua"
         self.init.parent.mkdir(parents=True)
         self.init.write_text("-- Keep this source file.\n")
+        for name in (".clang-format", ".vimrc", ".p10k.zsh", ".tmux.conf", ".tmux.conf.local",
+                     ".tmux.conf.remote", ".zshrc", ".config/starship.toml"):
+            (self.checkout / name).touch()
+        for name in ("aster", "opencode", "spotify-player"):
+            (self.source / name).mkdir()
         architecture = {"arm64": "aarch64", "aarch64": "aarch64", "x86_64": "x86_64"}[platform.machine()]
         system = f"{architecture}-{'darwin' if platform.system() == 'Darwin' else 'linux'}"
         result = subprocess.run(
@@ -76,6 +81,12 @@ class ConfigLayoutTests(unittest.TestCase):
         self.config.symlink_to(external, target_is_directory=True)
         result = self.run_guard()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_missing_shell_source_is_rejected(self):
+        (self.checkout / ".zshrc").unlink()
+        result = self.run_guard()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Dotfile missing: .zshrc", result.stderr)
 
     def test_missing_neovim_source_is_rejected(self):
         self.init.unlink()

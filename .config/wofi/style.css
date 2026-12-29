@@ -1,0 +1,54 @@
+/* Hyprland blurs behind this surface, GTK draws the glass and its edge. */
+window {
+    background-color: transparent;
+    color: #f7f8fc;
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: 16px;
+}
+
+#outer-box {
+    background-image: linear-gradient(150deg, rgba(55, 64, 83, 0.83), rgba(16, 19, 29, 0.88));
+    border: 1px solid rgba(229, 239, 255, 0.30);
+    border-radius: 26px;
+    padding: 12px;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.14);
+}
+
+#input {
+    background: rgba(8, 12, 20, 0.25);
+    color: #ffffff;
+    caret-color: #b1d8ff;
+    border: 1px solid rgba(235, 242, 255, 0.16);
+    border-radius: 17px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.14);
+    font-size: 21px;
+    padding: 15px 18px;
+    margin-bottom: 10px;
+}
+
+#input image {
+    color: #cad7ec;
+    margin-right: 10px;
+}
+
+#scroll, #inner-box, #text, #img {
+    background: transparent;
+    border: none;
+}
+
+#entry {
+    padding: 10px 14px;
+    border-radius: 14px;
+    border: 1px solid transparent;
+    outline: none;
+    background: transparent;
+}
+
+#entry:selected {
+    background-image: linear-gradient(110deg, rgba(134, 193, 255, 0.38), rgba(152, 180, 244, 0.21));
+    border-color: rgba(221, 237, 255, 0.21);
+}
+
+#img { margin-right: 14px; }
+#text { color: #edf2fc; }
+#text:selected { color: #ffffff; }

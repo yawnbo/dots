@@ -4,7 +4,7 @@ Clone repo
 ``` bash
 git clone https://github.com/yawnbo/dots.git ~/dots
 ```
-Manager by nix+homemanager. Lorri for direnv.
+Headless Home Manager setup (for the Aurora desktop, follow [the migration steps](#aurora-workstation) first):
 ```
 cd dots
 ./install.sh build
@@ -16,7 +16,7 @@ username with `id`, uses your current `$HOME`, and finds this checkout's actual
 path. Neither the username nor the checkout directory needs to be `yawnbo` or
 `~/dots`.
 
-Profiles are platform-only: `aarch64-darwin`, `x86_64-darwin`, `aarch64-linux`,
+Profiles are platform-only: `aarch64-darwin`, `aarch64-linux`,
 and `x86_64-linux`. The installer selects the matching profile automatically
 and prints the target account, home directory, and checkout before proceeding.
 
@@ -28,50 +28,77 @@ Activation still asks for confirmation and backs up conflicting files.
 
 ### Package sources
 
-Home Manager uses `nixpkgs-unstable` by default. Intel macOS stays on the last
-compatible Nixpkgs/Home Manager pair (26.05). The 25.11 `home.stateVersion`
-controls compatibility defaults, not the package source.
+Home Manager uses `nixpkgs-unstable` by default. macOS requires Apple Silicon.
+The 25.11 `home.stateVersion` controls compatibility defaults, not package versions.
 
-On **ARM64 NixOS** only, the installer selects Aurora's `channel-testing`
-Nixpkgs revision with its Apple Silicon and Aurora overlays. Missing top-level
-package names fall back to unstable; older versions and build failures do not.
-The dots lock is independent of `/etc/nixos/flake.lock` and `aurora-update`.
-Run `nix flake update aurora` here to advance the Home Manager pin.
+### Headless by default
 
-NixOS profiles install Mozilla's **Firefox Developer Edition**, not the regular
-or Nightly browser. The `firefox` input supplies `firefox-devedition-bin` for
-both ARM64 and x86-64. Update it regularly with `nix flake update firefox`,
-then run `./install.sh switch`. Neither macOS profile installs a browser.
+Home Manager installs the CLI toolchain and Lorri. It sources the checkout's
+.zshrc and links the shell, tmux, editor and CLI application files directly.
+Edit the checkout and reload the tool; no rebuild needed. Keep the checkout in
+place. Home Manager rollback cannot undo Git edits. Neither Linux nor Darwin
+profiles install a desktop, its services or its configuration.
 
-### NixOS (including Aurora)
+On ARM64 NixOS the installer uses Aurora's channel-testing package set and
+overlays. NixOS manages Nix and the login shell. Standalone Linux uses the
+pinned Nix below. Run the installer as your normal account on either.
 
-Run the same `build` and `switch` commands as your normal user with Git and
-Nix on PATH. On Linux with `/etc/NIXOS` or `/run/current-system`, the installer
-sets `DOTS_NIXOS=1` and runs standalone Home Manager using the existing Nix.
-It skips the pinned Linux CLI, Nix bootstrap, daemon changes and login-shell
-registration. Home Manager still configures Zsh and backs up conflicting files.
+### Aurora workstation
 
-On NixOS the system flake owns Hyprland and the login method. Home Manager
-installs the desktop apps and links the files under `~/.config/hypr` individually.
-From a TTY, check the Lua configuration with `Hyprland --verify-config` and run
-`start-hyprland`. Super+Q opens Kitty, Super+W Firefox Developer Edition, Alt+Space
-Wofi. The old DP-1/DP-3 layout is opt-in with `HYPR_DESKTOP_MONITORS=1`. Hyprpaper
-starts only if `~/Pictures/villawall.png` exists. The idle config notifies, not locks.
+The root flake exports both the headless Home Manager profiles and the
+NixOS host. Run as your normal user:
+
+```sh
+nh os switch ~/dots#aurora
+```
+
+Edit `nixos/owner.nix` or `nixos/desktop.nix` and run the same command.
+Tracked files use working-tree contents. No commit, lock update, override or
+wrapper is needed. Use `git add` once for new files. Keep secrets out of Git.
+
+- `nixos/aurora.nix` assembles the Apple Silicon and Aurora modules. It loads
+  only the installer-generated `/etc/nixos/machine.nix` from outside the repo.
+  Its hash lets Nix verify the file without committing disk IDs. After a
+  reinstall, check the disk layout before replacing the hash with the output
+  of `nix hash file /etc/nixos/machine.nix`.
+- `nixos/owner.nix` contains account, hardware and package settings. The
+  password hash stays on the machine. `nh` and `aurora-update` target this
+  checkout after the first switch. The old system flake is not used.
+- `nixos/desktop.nix` owns desktop packages, themes, suspend locking and the
+  per-user links for `yan` at `/home/yan/dots`. Kitty, Hyprland, Hypridle,
+  Hyprpaper, Mako, Wofi and River read the checkout directly. For example,
+  edit `.config/hypr/hyprland.lua` and run `hyprctl reload`. Waybar, Hyprlock,
+  GTK and Qt are managed by NixOS.
+
+**First migration from desktop Home Manager:** log out of the desktop and
+run the NixOS switch above from a TTY **before** switching Home Manager.
+After it succeeds, retire the old links and install their replacements:
+
+```sh
+cd ~/dots
+./install.sh switch
+systemd-tmpfiles --user --create /etc/profiles/per-user/yan/etc/xdg/user-tmpfiles.d/00-nixos-yan.conf
+systemctl --user daemon-reload
+readlink -f ~/.config/hypr/hyprland.lua
+```
+
+For another machine, define a separate `nixosConfigurations.<host>` in
+`flake.nix` and import that machine's own host module and hardware settings.
+Only the selected host is evaluated. Do not reuse Aurora's disk layout.
+
+#### Aurora frame scheduling
+
+[hyprland-jit](https://github.com/yawnbo/hyprland-jit) patches Aurora's
+Hyprland 0.57.2. After switching, log out and back in to start the new
+binary. `hyprctl getoption render:jit_profile` should report 1 (conservative).
+For a session-only comparison, run `hyprctl eval 'hl.config({render={jit_profile=0}})'`
+for upstream scheduling, then set it back to 1. Remove
+`inputs.hyprland-jit.nixosModules.default` from `nixos/aurora.nix` to build
+without the patch. Standalone Linux can use `nix build .#hyprland-jit`.
 
 GitHub CLI writes login state to `$XDG_STATE_HOME/gh` on NixOS. Start a fresh
 login shell after switching before running `gh auth login`. Do not put tokens,
 `hosts.yml` or the writable gh directory in this checkout.
-
-To make Zsh your login shell, merge these settings into your NixOS configuration
-(`/etc/nixos/owner.nix` on Aurora), replacing `yourUser` with your login:
-
-```nix
-programs.zsh.enable = true;
-users.users.yourUser.shell = pkgs.zsh;
-```
-
-On Aurora, apply the system change with
-`sudo nixos-rebuild switch --flake /etc/nixos#aurora` and log in again.
 
 ### Linux Nix CLI and daemon (non-NixOS)
 

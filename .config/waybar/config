@@ -1,10 +1,10 @@
 {
 	"layer": "top",
 	"position": "bottom",
+	"height": 32,
 
 	"modules-left": [
-		"hyprland/workspaces",
-		"custom/arrow10",
+		"cffi/spaces",
 		"hyprland/window"
 	],
 
@@ -19,7 +19,7 @@
 		"cpu",
 		"custom/arrow5",
 		"temperature",
-		"custom/arrow2",
+		"battery",
 		"tray",
 		"clock#date",
 		"custom/arrow1",
@@ -29,17 +29,19 @@
 	// Modules
 
 	"battery": {
+		"bat": "macsmc-battery",
+		"adapter": "macsmc-ac",
 		"interval": 10,
 		"states": {
 			"warning": 30,
 			"critical": 15
 		},
 		"format-time": "{H}:{M:02}",
-		"format": "{icon} {capacity}% ({time})",
-		"format-charging": " {capacity}% ({time})",
-		"format-charging-full": " {capacity}%",
-		"format-full": "{icon} {capacity}%",
-		"format-alt": "{icon} {power}W",
+		"format": "<span font_desc='Symbols Nerd Font 15'>{icon}</span> {capacity}% ({time})",
+		"format-charging": "<span font_desc='Symbols Nerd Font 15'></span> {capacity}% ({time})",
+		"format-charging-full": "<span font_desc='Symbols Nerd Font 15'></span> {capacity}%",
+		"format-full": "<span font_desc='Symbols Nerd Font 15'>{icon}</span> {capacity}%",
+		"format-alt": "<span font_desc='Symbols Nerd Font 15'>{icon}</span> {power}W",
 		"format-icons": [
 			"",
 			"",
@@ -66,8 +68,8 @@
 	"cpu": {
 		"interval": 5,
 		"tooltip": false,
-		"format": " {usage}%",
-		"format-alt": " {load}",
+		"format": "<span font_desc='Symbols Nerd Font 15'></span> {usage}%",
+		"format-alt": "<span font_desc='Symbols Nerd Font 15'></span> {load}",
 		"states": {
 			"warning": 70,
 			"critical": 90
@@ -75,7 +77,7 @@
 	},
 
 	"hyprland/language": {
-		"format": " {}",
+		"format": "<span font_desc='Symbols Nerd Font 15'></span> {}",
 		"min-length": 5,
 		"on-click": "swaymsg 'input * xkb_switch_layout next'",
 		"tooltip": false
@@ -93,10 +95,11 @@
 
 	"network": {
 		"interval": 5,
-		"format-wifi": " {essid} ({signalStrength}%)",
-		"format-ethernet": " {ifname}",
+		"format-wifi": "<span font_desc='Symbols Nerd Font 15'></span> {essid} ({signalStrength}%)",
+		"format-ethernet": "<span font_desc='Symbols Nerd Font 15'></span> {ifname}",
 		"format-disconnected": "No connection",
-		"format-alt": " {ipaddr}/{cidr}",
+		"max-length": 24,
+		"format-alt": "<span font_desc='Symbols Nerd Font 15'></span> {ipaddr}/{cidr}",
 		"tooltip": false
 	},
 
@@ -105,7 +108,12 @@
 		"tooltip": false
 	},
 
-	"sway/window": {
+	"cffi/spaces": {
+		"module_path": "@spacesModule@",
+		"tooltip": false
+	},
+
+	"hyprland/window": {
 		"format": "{}",
 		"max-length": 30,
 		"tooltip": false
@@ -119,9 +127,9 @@
 	},
 
 	"pulseaudio": {
-		"format": "{icon} {volume}%",
-		"format-bluetooth": "{icon} {volume}%",
-		"format-muted": "",
+		"format": "<span font_desc='Symbols Nerd Font 15'>{icon}</span> {volume}%",
+		"format-bluetooth": "<span font_desc='Symbols Nerd Font 15'>{icon}</span> {volume}%",
+		"format-muted": "<span font_desc='Symbols Nerd Font 15'></span>",
 		"format-icons": {
 			"headphone": "",
 			"hands-free": "",
@@ -131,15 +139,17 @@
 			"car": "",
 			"default": ["", ""]
 		},
-		"scroll-step": 1,
-		"on-click": "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+		"on-click": "desktop-control mute",
+		"on-scroll-up": "desktop-control volume-up",
+		"on-scroll-down": "desktop-control volume-down",
 		"tooltip": false
 	},
 
 	"temperature": {
+		"thermal-zone": 19,
 		"critical-threshold": 90,
 		"interval": 5,
-		"format": "{icon} {temperatureC}°",
+		"format": "<span font_desc='Symbols Nerd Font 15'>{icon}</span> {temperatureC}°",
 		"format-icons": [
 			"",
 			"",
@@ -151,57 +161,38 @@
 	},
 
 	"tray": {
-		"icon-size": 18
-		//"spacing": 10
+		"icon-size": 23,
+		"spacing": 10
 	},
 
+	// The arrow shapes are painted by GTK at the full bar height.
 	"custom/arrow1": {
-		"format": "",
-		"tooltip": false
-	},
-
-	"custom/arrow2": {
-		"format": "",
-		"tooltip": false
-	},
-
-	"custom/arrow3": {
-		"format": "",
-		"tooltip": false
-	},
-
-	"custom/arrow4": {
-		"format": "",
+		"format": " ",
 		"tooltip": false
 	},
 
 	"custom/arrow5": {
-		"format": "",
+		"format": " ",
 		"tooltip": false
 	},
 
 	"custom/arrow6": {
-		"format": "",
+		"format": " ",
 		"tooltip": false
 	},
 
 	"custom/arrow7": {
-		"format": "",
+		"format": " ",
 		"tooltip": false
 	},
 
 	"custom/arrow8": {
-		"format": "",
+		"format": " ",
 		"tooltip": false
 	},
 
 	"custom/arrow9": {
-		"format": "",
-		"tooltip": false
-	},
-
-	"custom/arrow10": {
-		"format": "",
+		"format": " ",
 		"tooltip": false
 	}
 }

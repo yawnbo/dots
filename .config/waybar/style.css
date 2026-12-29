@@ -1,50 +1,25 @@
-/* Keyframes */
+/* Neovim ansi / ansi_tty hues with the original wayprompt rose and greens. */
+@define-color text       #fff5df;
+@define-color base       #282828;
+@define-color unfocused  #59475e;
+@define-color alternate  #67516c;
+@define-color inactive   #ac75af;
+@define-color focused    #826480;
+@define-color sound      #d3869b;
+@define-color network    #a55a95;
+@define-color memory     #5396c8;
+@define-color cpu        #9376ce;
+@define-color temp       #cf648a;
+@define-color battery    #689d6a;
+@define-color date       #464d70;
+@define-color time       #727dca;
+@define-color layout     #ac75af;
+@define-color warning    #ab7041;
+@define-color critical   #b34e53;
 
 @keyframes blink-critical {
-	to {
-		/*color: @white;*/
-		background-color: @critical;
-	}
+    to { background-color: @critical; }
 }
-
-
-/* Styles */
-
-/* Colors (gruvbox) */
-@define-color black	#282828;
-@define-color red	#cc241d;
-@define-color green	#98971a;
-@define-color yellow	#d79921;
-@define-color blue	#458588;
-@define-color purple	#b16286;
-@define-color aqua	#689d6a;
-@define-color gray	#a89984;
-@define-color brgray	#928374;
-@define-color brred	#fb4934;
-@define-color brgreen	#b8bb26;
-@define-color bryellow	#fabd2f;
-@define-color brblue	#83a598;
-@define-color brpurple	#d3869b;
-@define-color braqua	#8ec07c;
-@define-color white	#ebdbb2;
-@define-color bg2	#504945;
-
-
-@define-color warning 	@bryellow;
-@define-color critical	@red;
-@define-color mode	@black;
-@define-color unfocused	@bg2;
-@define-color focused	@braqua;
-@define-color inactive	@purple;
-@define-color sound	@brpurple;
-@define-color network	@purple;
-@define-color memory	@braqua;
-@define-color cpu	@green;
-@define-color temp	@brgreen;
-@define-color layout	@bryellow;
-@define-color battery	@aqua;
-@define-color date	@black;
-@define-color time	@white;
 
 /* Reset all styles */
 * {
@@ -55,16 +30,20 @@
 	padding: 0;
 	box-shadow: none;
 	text-shadow: none;
-	icon-shadow: none;
+	-gtk-icon-shadow: none;
 }
 
 /* The whole bar */
 #waybar {
-	background: rgba(40, 40, 40, 0.8784313725); /* #282828e0 */
-	color: @white;
-	font-family: JetBrainsMonoNerdFontMono, Siji;
-	font-size: 10pt;
-	/*font-weight: bold;*/
+	background: alpha(@base, 0.88);
+	color: @text;
+	font-size: 19px;
+}
+
+#waybar label {
+	font-family: "RobotoMono Nerd Font Mono", "Symbols Nerd Font Mono", monospace;
+	font-weight: 500;
+	text-shadow: 0 1px 2px rgba(54, 32, 42, 0.40);
 }
 
 /* Each module */
@@ -83,8 +62,7 @@
 #disk,
 #user,
 #mpris {
-	padding-left: 8pt;
-	padding-right: 8pt;
+	padding: 0 19px;
 }
 
 /* Each critical module */
@@ -100,166 +78,95 @@
 	animation-duration: 1s;
 }
 
-/* Each warning */
-#network.disconnected,
-#memory.warning,
-#cpu.warning,
-#temperature.warning,
-#battery.warning.discharging {
-	color: @warning;
-}
-
-/* And now modules themselves in their respective order */
-
-/* Current sway mode (resize etc) */
-#mode {
-	color: @white;
-	background: @mode;
-}
-
-/* Workspaces stuff */
-#workspaces button {
-	/*font-weight: bold;*/
-	padding-left: 2pt;
-	padding-right: 2pt;
-	color: @white;
-	background: @unfocused;
-}
-
-/* Inactive (on unfocused output) */
-#workspaces button.visible {
-	color: @white;
-	background: @inactive;
-}
-
-/* Active (on focused output) */
-#workspaces button.focused {
-	color: @black;
-	background: @focused;
-}
-
-/* Contains an urgent window */
-#workspaces button.urgent {
-	color: @black;
-	background: @warning;
-}
-
-/* Style when cursor is on the button */
-#workspaces button:hover {
-	background: @black;
-	color: @white;
-}
-
-#window {
-	margin-right: 35pt;
-	margin-left: 35pt;
-}
-
-#pulseaudio {
-	background: @sound;
-	color: @black;
-}
-
-#network {
-	background: @network;
-	color: @white;
-}
-
-#memory {
-	background: @memory;
-	color: @black;
-}
-
-#cpu {
-	background: @cpu;
-	color: @white;
-}
-
-#temperature {
-	background: @temp;
-	color: @black;
-}
-
-#language {
-	background: @layout;
-	color: @black;
-}
-
-#battery {
-	background: @battery;
-	color: @white;
-}
-
-#tray {
-	background: @date;
-}
-
-#clock.date {
-	background: @date;
-	color: @white;
-}
-
-#clock.time {
-	background: @time;
-	color: @black;
-}
-
-#custom-arrow1 {
-	font-size: 11pt;
-	color: @time;
-	background: @date;
-}
-
-#custom-arrow2 {
-	font-size: 11pt;
-	color: @date;
-	background: @temp;
-}
-
-#custom-arrow3 {
-	font-size: 11pt;
-	color: @layout;
-	background: @battery;
-}
-
-#custom-arrow4 {
-	font-size: 11pt;
-	color: @battery;
-	background: @temp;
-}
-
-#custom-arrow5 {
-	font-size: 11pt;
-	color: @temp;
-	background: @cpu;
-}
-
-#custom-arrow6 {
-	font-size: 11pt;
-	color: @cpu;
-	background: @memory;
-}
-
-#custom-arrow7 {
-	font-size: 11pt;
-	color: @memory;
-	background: @network;
-}
-
-#custom-arrow8 {
-	font-size: 11pt;
-	color: @network;
-	background: @sound;
-}
-
-#custom-arrow9 {
-	font-size: 11pt;
-	color: @sound;
-	background: transparent;
-}
-
-#custom-arrow10 {
-	font-size: 11pt;
+/* Keep labels and data the same color, including during alerts. */
+#spaces button {
 	color: @unfocused;
-	background: transparent;
+	background: currentColor;
+	transition: none;
+	min-width: 0;
 }
+/* Draw each join in the next image's padding, using the preceding button's color. */
+#spaces button + button image {
+	padding-left: 22px;
+	color: @unfocused;
+	background-repeat: no-repeat;
+	background-size: 22px 50%;
+	background-position: left top, left bottom;
+	background-image:
+		linear-gradient(to bottom left, alpha(currentColor, 0) 47%, currentColor 53%),
+		linear-gradient(to top left, alpha(currentColor, 0) 47%, currentColor 53%);
+}
+#spaces button:nth-child(even),
+#spaces button:nth-child(even) + button image { color: @alternate; }
+#spaces button.active,
+#spaces button.active + button image { color: @focused; }
+#spaces button:hover,
+#spaces button:hover + button image { color: @network; }
+
+/* Keep the Powerline tip attached to the final workspace, even when inactive. */
+#spaces button:last-child {
+	padding-right: 22px;
+	background-color: transparent;
+	background-repeat: no-repeat;
+	background-image:
+		linear-gradient(currentColor, currentColor),
+		linear-gradient(to bottom left, alpha(currentColor, 0) 47%, currentColor 53%),
+		linear-gradient(to top left, alpha(currentColor, 0) 47%, currentColor 53%);
+	background-size: 100% 100%, 22px 50%, 22px 50%;
+	background-origin: content-box, padding-box, padding-box;
+	background-position: left top, right top, right bottom;
+}
+#window { margin: 0 19px; }
+
+#mode { background: @base; }
+#pulseaudio { background: @sound; }
+#network { background: @network; }
+#memory { background: @memory; }
+#cpu { background: @cpu; }
+#temperature { background: @temp; }
+#language { background: @layout; }
+/* Both Powerline edges expose the same animated battery background. */
+#battery {
+	padding: 0 41px;
+	background-color: @battery;
+	background-repeat: no-repeat;
+	background-size: 22px 50%;
+	background-position: left top, left bottom, right top, right bottom;
+	background-image:
+		linear-gradient(to bottom right, @temp 47%, alpha(@temp, 0) 53%),
+		linear-gradient(to top right, @temp 47%, alpha(@temp, 0) 53%),
+		linear-gradient(to bottom right, alpha(@date, 0) 47%, @date 53%),
+		linear-gradient(to top right, alpha(@date, 0) 47%, @date 53%);
+}
+#tray { padding: 0 6px; background: @date; }
+#clock.date { background: @date; }
+#clock.time { background: @time; }
+
+#network.disconnected,
+#cpu.warning,
+#temperature.warning {
+	box-shadow: inset 0 -3px @warning;
+}
+
+/* Wider Powerline tips, independent of font size and glyph bearings. */
+#custom-arrow1,
+#custom-arrow5,
+#custom-arrow6,
+#custom-arrow7,
+#custom-arrow8,
+#custom-arrow9 {
+	min-width: 22px;
+	background-repeat: no-repeat;
+	background-size: 100% 50%;
+	background-position: left top, left bottom;
+	background-image:
+		linear-gradient(to bottom right, alpha(currentColor, 0) 47%, currentColor 53%),
+		linear-gradient(to top right, alpha(currentColor, 0) 47%, currentColor 53%);
+}
+
+#custom-arrow1 { color: @time; background-color: @date; }
+#custom-arrow5 { color: @temp; background-color: @cpu; }
+#custom-arrow6 { color: @cpu; background-color: @memory; }
+#custom-arrow7 { color: @memory; background-color: @network; }
+#custom-arrow8 { color: @network; background-color: @sound; }
+#custom-arrow9 { color: @sound; }

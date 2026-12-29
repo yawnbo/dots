@@ -3,6 +3,10 @@
 let
   isNixOS = pkgs.stdenv.hostPlatform.isLinux && builtins.getEnv "DOTS_NIXOS" == "1";
 
+  link = path: config.lib.file.mkOutOfStoreSymlink "${config.dots.checkoutPath}/${path}";
+  dotfiles = [ ".clang-format" ".vimrc" ".p10k.zsh" ".tmux.conf" ".tmux.conf.local" ".tmux.conf.remote" ];
+  configs = [ "nvim" "aster" "opencode" "spotify-player" "starship.toml" ];
+
   # Home packages do not run development-shell setup hooks. Give the default
   # macOS compiler explicit iconv paths without affecting project compilers.
   defaultClang = pkgs.clang.override (lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
@@ -18,7 +22,7 @@ in
   options.dots.checkoutPath = lib.mkOption {
     type = lib.types.str;
     default = "${config.home.homeDirectory}/dots";
-    description = "Absolute checkout path for the writable Neovim configuration.";
+    description = "Absolute checkout path for the writable application configurations.";
   };
 
   config = {
@@ -49,12 +53,6 @@ in
       eslint eslint_d pyright prettier typescript typescript-language-server
       vscode-langservers-extracted lua-language-server gopls rust-analyzer stylua
       aster
-    ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
-      xsel wl-clipboard gh
-    ] ++ lib.optionals isNixOS [
-    # optional line for if i want to manage nixos pkgs with homemanager. i don't really want to,
-    # plus it's gui only.
-    ] ++ lib.optionals isNixOS [
     ] ++ lib.optional (pkgs.stdenv.hostPlatform.isLinux && !isNixOS) config.nix.package;
 
     home.sessionVariables = {
@@ -73,7 +71,7 @@ in
       initContent = lib.mkOrder 1000 ''
         export ZSH=${pkgs.oh-my-zsh}/share/oh-my-zsh
         export DOTS_ZSH_SYNTAX_HIGHLIGHTING=${pkgs.zsh-syntax-highlighting}/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-        source ${../.zshrc}
+        source ${lib.escapeShellArg "${config.dots.checkoutPath}/.zshrc"}
       '';
     };
 
@@ -101,54 +99,17 @@ in
         echo 'Neovim checkout missing. Set dots.checkoutPath to this repository.' >&2
         exit 1
       fi
+      ${lib.concatMapStringsSep "\n" (path: ''
+        if [[ ! -e ${lib.escapeShellArg "${config.dots.checkoutPath}/${path}"} ]]; then
+          echo ${lib.escapeShellArg "Dotfile missing: ${path}. Check dots.checkoutPath."} >&2
+          exit 1
+        fi
+      '') (dotfiles ++ [ ".zshrc" ] ++ map (name: ".config/${name}") configs)}
     '';
 
-    # Replace only the old Home Manager directory link, not a user's own directory.
-    # Otherwise linkGeneration would try to create the new files inside /nix/store.
-    home.activation.migrateHyprLink = lib.mkIf pkgs.stdenv.hostPlatform.isLinux
-      (lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
-        hyprDir=${lib.escapeShellArg "${config.xdg.configHome}/hypr"}
-        if [[ -L "$hyprDir" && $(readlink "$hyprDir") == /nix/store/*-home-manager-files/.config/hypr ]]; then
-          run unlink "$hyprDir"
-        fi
-      '');
-
-    home.file = {
-      ".clang-format".source = ../.clang-format;
-      ".vimrc".source = ../.vimrc;
-      ".p10k.zsh".source = ../.p10k.zsh;
-      ".tmux.conf".source = ../.tmux.conf;
-      ".tmux.conf.local".source = ../.tmux.conf.local;
-      ".tmux.conf.remote".source = ../.tmux.conf.remote;
-      # TPM still installs the plugins selected by the existing tmux configs.
+    home.file = lib.genAttrs dotfiles (name: { source = link name; }) // {
       ".tmux/plugins/tpm".source = tpm-src;
-    } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-      # Configuration only: existing macOS services remain outside this setup.
-      ".yabairc".source = ../.yabairc;
-      ".skhdrc".source = ../.skhdrc;
-      ".local/bin/yabai-space" = {
-        executable = true;
-        text = "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ../scripts/yabai-space.py;
-      };
     };
-
-    xdg.configFile = {
-      # lazy.nvim writes lazy-lock.json here. Plugins stay in Neovim's data dir.
-      "nvim".source = config.lib.file.mkOutOfStoreSymlink
-        "${config.dots.checkoutPath}/.config/nvim";
-      "aster".source = ../.config/aster;
-      "kitty".source = ../.config/kitty;
-      "opencode".source = ../.config/opencode;
-      "spotify-player".source = ../.config/spotify-player;
-      "starship.toml".source = ../.config/starship.toml;
-    } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-      "sketchybar".source = ../.config/sketchybar;
-    } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-      "hypr/hyprland.lua".source = ../.config/hypr/hyprland.lua;
-      "hypr/hypridle.conf".source = ../.config/hypr/hypridle.conf;
-      "hypr/hyprpaper.conf".source = ../.config/hypr/hyprpaper.conf;
-      "river".source = ../.config/river;
-      "waybar".source = ../.config/waybar;
-    };
+    xdg.configFile = lib.genAttrs configs (name: { source = link ".config/${name}"; });
   };
 }

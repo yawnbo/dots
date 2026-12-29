@@ -54,6 +54,11 @@ case "$(uname -m)" in
     *) echo 'Only 64-bit ARM and x86 are supported.' >&2; exit 1 ;;
 esac
 
+if [[ "$platform" == darwin && "$architecture" != aarch64 ]]; then
+    echo 'macOS requires Apple Silicon.' >&2
+    exit 1
+fi
+
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 profile="${2:-${architecture}-${platform}}"
 DOTS_USERNAME="$(id -un)"

@@ -174,7 +174,6 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
     def test_build_profiles(self):
         for system, arch, profile in [
             ("Darwin", "arm64", "aarch64-darwin"),
-            ("Darwin", "x86_64", "x86_64-darwin"),
             ("Linux", "aarch64", "aarch64-linux"),
             ("Linux", "x86_64", "x86_64-linux"),
         ]:
@@ -494,7 +493,7 @@ exit "${MOCK_DOWNLOAD_STATUS:-0}"''')
         self.assertFalse(self.capture.exists())
 
     def test_unsupported_platform_and_architecture(self):
-        for system, arch in [("FreeBSD", "x86_64"), ("Linux", "riscv64")]:
+        for system, arch in [("FreeBSD", "x86_64"), ("Linux", "riscv64"), ("Darwin", "x86_64")]:
             with self.subTest(system=system, arch=arch):
                 self.env.update(MOCK_SYSTEM=system, MOCK_ARCH=arch)
                 self.assertNotEqual(self.run_script("build").returncode, 0)
